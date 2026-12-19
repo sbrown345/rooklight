@@ -1,5 +1,24 @@
 import math
 from mathutils import Matrix, Vector
+from animation import SWEEP_INTERVALS, FALL_ANGLES
+
+def portrait(camera, parts, x, side, aim, render):
+    camera.data.ortho_scale = 224/120
+    for j in range(SWEEP_INTERVALS+1):
+        progress = j/SWEEP_INTERVALS
+        pitch = math.radians(55.5-22.5*progress)
+        yaw = math.radians(79*progress*(1 if side==0 else -1))
+        focus = Vector((0,0,56/120/math.cos(pitch)))
+        camera.location = focus + Vector((0,-20*math.cos(pitch),20*math.sin(pitch)))
+        aim(camera, focus)
+        rest = Matrix.Rotation(-yaw,4,'Z') @ Matrix.Translation((-x,0,0))
+        for obj, original in parts:
+            obj.matrix_world = rest @ original
+            obj.hide_render = False
+        render('king%d_%d'%(side,j),144,224)
+    for obj,_ in parts:
+        obj.hide_render = True
+
 
 def bake(scene, camera, board, groups, aim, render):
     camera.data.type = 'ORTHO'
@@ -12,9 +31,9 @@ def bake(scene, camera, board, groups, aim, render):
     render('marble', 1080, 1080)
     for obj in board:
         obj.hide_render = True
-    for idx in [0,1,2,3,-1,-2,-3]:
-        yaw = math.radians(79*idx/3)
-        pitch = math.radians(55.5 - 7.5*abs(idx))
+    for idx in range(-SWEEP_INTERVALS, SWEEP_INTERVALS+1):
+        yaw = math.radians(79*idx/SWEEP_INTERVALS)
+        pitch = math.radians(55.5 - 22.5*abs(idx)/SWEEP_INTERVALS)
         camera.data.ortho_scale = 18
         camera.location = (0,-20*math.cos(pitch),20*math.sin(pitch)+.45)
         aim(camera, (0,0,.45))
@@ -39,7 +58,7 @@ def bake(scene, camera, board, groups, aim, render):
         yaw = math.radians(79 if side==0 else -79)
         rest = Matrix.Rotation(-yaw,4,'Z') @ Matrix.Translation((-x,0,0))
         body = [rest @ world @ v.co for obj,world in parts for v in obj.data.vertices]
-        for frame, degrees in enumerate([0,2,5,10,17,26,37,51,68,85,99,95,92,96,99]):
+        for frame, degrees in enumerate(FALL_ANGLES):
             angle = math.radians(degrees)
             tilt = Matrix.Rotation(angle,4,'Y')
             z = -min((tilt @ vertex).z for vertex in body)
@@ -50,4 +69,7 @@ def bake(scene, camera, board, groups, aim, render):
             render('fall%d_%d'%(side,frame),608,432)
         for obj,_ in parts:
             obj.hide_render=True
+    for side, index in enumerate([5,11]):
+        x, parts = groups[index]
+        portrait(camera, parts, x, side, aim, render)
     scene.cycles.samples = samples

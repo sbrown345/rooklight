@@ -1,6 +1,12 @@
 const cli = process.env.MJ;
 const src = (await Bun.file("source/Poses.mc").text()).split("const CENTERS = ")[1]!;
 const centers = JSON.parse(src.split(";")[0]!) as number[][];
+const finaleSource = await Bun.file("source/FinaleFrames.mc").text();
+const checkpoints = [["SWEEP_END", "sweep"], ["IMPACT", "impact"], ["CURTAIN", ""]].map(([key, shot]) => {
+    const found = finaleSource.match(new RegExp("^\\s*const "+key+" = (\\d+);", "m"));
+    if (!found) throw new Error("source/FinaleFrames.mc has no const "+key);
+    return { shot, frame: Number(found[1]) };
+});
 const opening = ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3"];
 const lines: Record<string, string[]> = {
     high: opening, classic: opening, low: opening,
@@ -52,7 +58,12 @@ for (const [name, line] of Object.entries(lines)) {
     }
     if (name==="castle") script.push("expect view.rookFrom == 63","expect view.rookTo == 61");
     if (mates.has(name)) {
-        script.push('expect view.state == "Checkmate"', "until view.finale.frame == 72 6s", "expect view.finale.frame == 72", "wait 800ms", "shot out/visuals/"+name+"-result.png",
+        script.push('expect view.state == "Checkmate"');
+        for (const { shot, frame } of checkpoints) {
+            script.push("until view.finale.frame == "+frame+" 6s", "expect view.finale.frame == "+frame);
+            if (shot) script.push("frames 1", "shot out/visuals/"+name+"-"+shot+".png");
+        }
+        script.push("wait 800ms", "shot out/visuals/"+name+"-result.png",
             "tap 233 414", "wait 500ms", 'expect view.state == ""', "expect view.lastFrom == -1",
             "expect view.lastTo == -1", 'expect view.caption == "Tap a piece"');
     }

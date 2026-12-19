@@ -44,9 +44,12 @@
     <bitmap id="Shade" filename="Shade.png" automaticPalette="false" packingFormat="png"/>
     <bitmap id="Flare" filename="Flare.png" automaticPalette="false" packingFormat="png"/>
     <bitmap id="Sweep0" filename="Sweep0.png" automaticPalette="false" packingFormat="png"/>
-    <bitmap id="Fall0" filename="Fall0.png" automaticPalette="false" packingFormat="png"/>
+    <bitmap id="King0" filename="King0.png" automaticPalette="false" packingFormat="png"/>
     <bitmap id="Win0" filename="Win0.png" automaticPalette="false" packingFormat="png"/>
+    <bitmap id="Restart" filename="Restart.png" automaticPalette="false" packingFormat="png"/>
     <bitmap id="Sweep1" filename="Sweep1.png" automaticPalette="false" packingFormat="png"/>
-    <bitmap id="Fall1" filename="Fall1.png" automaticPalette="false" packingFormat="png"/>
+    <bitmap id="King1" filename="King1.png" automaticPalette="false" packingFormat="png"/>
     <bitmap id="Win1" filename="Win1.png" automaticPalette="false" packingFormat="png"/>
+    <bitmap id="Fall0" filename="Fall0.png" automaticPalette="false" packingFormat="png"/>
+    <bitmap id="Fall1" filename="Fall1.png" automaticPalette="false" packingFormat="png"/>
 </drawables>

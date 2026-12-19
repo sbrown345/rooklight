@@ -3,10 +3,6 @@ import Toybox.Math;
 import Toybox.Graphics;
 import Toybox.WatchUi;
 
-const SWEEP_END = 38;
-const IMPACT = SWEEP_END + 10;
-const CURTAIN = IMPACT + 24;
-
 class Finale {
     var frame as Number = 0;
     var king as Number;
@@ -19,10 +15,12 @@ class Finale {
     var pieces as BufferedBitmap?;
     var backdrop as BufferedBitmap?;
     var matrix as [Float,Float,Float,Float,Float,Float] = [1.0,0.0,0.0,0.0,1.0,0.0];
+    var portrait as BitmapResource;
     var fall as BitmapResource;
     var shade as BitmapResource;
     var flare as BitmapResource;
     var result as BitmapResource;
+    var restart as BitmapResource;
     var xf as AffineTransform = new AffineTransform();
     var slice as {:bitmapX as Number, :bitmapY as Number, :bitmapWidth as Number,
         :bitmapHeight as Number, :transform as AffineTransform, :filterMode as FilterMode};
@@ -51,21 +49,23 @@ class Finale {
         dst.drawBitmap(0,0,src);
         flare = WatchUi.loadResource(Rez.Drawables.Flare) as BitmapResource;
         shade = WatchUi.loadResource(Rez.Drawables.Shade) as BitmapResource;
+        portrait = WatchUi.loadResource(game.turn>0 ? Rez.Drawables.King0 : Rez.Drawables.King1) as BitmapResource;
         fall = WatchUi.loadResource(game.turn>0 ? Rez.Drawables.Fall0 : Rez.Drawables.Fall1) as BitmapResource;
+        restart = WatchUi.loadResource(Rez.Drawables.Restart) as BitmapResource;
         result = WatchUi.loadResource(game.turn>0 ? Rez.Drawables.Win0 : Rez.Drawables.Win1) as BitmapResource;
-        slice = {:bitmapX=>0, :bitmapY=>0, :bitmapWidth=>54, :bitmapHeight=>84,
+        slice = {:bitmapX=>0, :bitmapY=>0, :bitmapWidth=>36, :bitmapHeight=>56,
                  :transform=>xf, :filterMode=>Graphics.FILTER_MODE_BILINEAR};
     }
 
     function actor(dc as Dc, n as Number, x as Number, y as Number, scale as Float, band as Number) as Void {
-        var u = (n>0 ? n-1 : 5-n)*54;
-        var v = band*84;
+        var u = (n>0 ? n-1 : 5-n)*36;
+        var v = band*56;
         slice[:bitmapX] = u;
         slice[:bitmapY] = v;
         matrix[0] = scale;
-        matrix[2] = x-(27+u)*scale;
+        matrix[2] = x-(18+u)*scale;
         matrix[4] = scale;
-        matrix[5] = y-(63+v)*scale;
+        matrix[5] = y-(42+v)*scale;
         xf.setMatrix(matrix);
         dc.drawBitmap2(0,0,pieces as BufferedBitmap,slice);
     }
@@ -89,7 +89,8 @@ class Finale {
         var ty = ky-c*(file+1)-d*(rank+1);
         dc.setColor(0x081719,0x081719);
         dc.clear();
-        xf.setMatrix([a/60,b/60,tx,c/60,d/60,ty]);
+        var unit = tiles.getWidth()/9;
+        xf.setMatrix([a/unit,b/unit,tx,c/unit,d/unit,ty]);
         dc.drawBitmap2(0,0,tiles,{:transform=>xf,:filterMode=>Graphics.FILTER_MODE_BILINEAR});
         var count = order.size();
         for (var j=0; j<count; j++) {
@@ -112,19 +113,29 @@ class Finale {
             dc.setPenWidth(2);
             dc.drawEllipse(xs[winnerMove],ys[winnerMove],r,(r*Math.sin(pitch)).toNumber());
         }
-        var band = (s*3+0.5).toNumber();
+        var band = (s*SWEEP_INTERVALS+0.5).toNumber();
         for (var j=0; j<count; j++) {
             var sq = order[j];
             var x = xs[sq];
             var y = ys[sq];
             if (x>=-74 && x<540 && y>=-56 && y<640) {
-                actor(dc,board[sq],x,y,px/45,band);
+                actor(dc,board[sq],x,y,px/30,band);
             }
         }
+        var size = shade.getWidth();
+        var shadeRow = shade.getHeight()/size-1;
+        if (frame<SWEEP_END) { shadeRow -= SWEEP_END-frame; }
+        if (shadeRow>=0) {
+            var zoom = 466.0/size;
+            xf.setMatrix([zoom,0.0,0.0,0.0,zoom,-466.0*shadeRow]);
+            dc.drawBitmap2(0,0,shade,{:bitmapX=>0,:bitmapY=>shadeRow*size,
+                :bitmapWidth=>size,:bitmapHeight=>size,:transform=>xf,:filterMode=>Graphics.FILTER_MODE_BILINEAR});
+        }
         if (frame<SWEEP_END) {
-            actor(dc,board[king],kx,ky,px/45,band);
-        } else {
-            dc.drawScaledBitmap(0,0,466,466,shade);
+            var scale = px/60;
+            xf.setMatrix([scale,0.0,kx-(band*72+36)*scale,0.0,scale,ky-84*scale]);
+            dc.drawBitmap2(0,0,portrait,{:bitmapX=>band*72,:bitmapY=>0,
+                :bitmapWidth=>72,:bitmapHeight=>112,:transform=>xf,:filterMode=>Graphics.FILTER_MODE_BILINEAR});
         }
     }
 
@@ -141,14 +152,14 @@ class Finale {
         var kx = 159;
         var ky = 267;
         var index = frame-SWEEP_END;
-        if (index>14) { index=14; }
-        var u = index%5*190;
-        var v = index/5*135;
-        slice[:bitmapX]=u;
-        slice[:bitmapY]=v;
-        slice[:bitmapWidth]=190;
-        slice[:bitmapHeight]=135;
-        xf.setMatrix([1.6,0.0,kx-72.0-u*1.6,0.0,1.6,ky-166.0-v*1.6]);
+        if (index>LAST_FALL) { index=LAST_FALL; }
+        var rect = FALL_RECTS[index];
+        slice[:bitmapX]=rect[0];
+        slice[:bitmapY]=rect[1];
+        slice[:bitmapWidth]=rect[2];
+        slice[:bitmapHeight]=rect[3];
+        xf.setMatrix([1.6,0.0,kx-72.0+(rect[4]-rect[0])*1.6,
+                      0.0,1.6,ky-166.0+(rect[5]-rect[1])*1.6]);
         dc.drawBitmap2(0,0,fall,slice);
     }
 
@@ -173,7 +184,8 @@ class Finale {
         if (age>5) {
             var reveal = age-5;
             if (reveal<10) { dc.setClip(233-reveal*24,0,reveal*48,466); }
-            dc.drawBitmap(56,32,result);
+            dc.drawBitmap(89,32,result);
+            dc.drawBitmap(137,376,restart);
             dc.clearClip();
         }
     }

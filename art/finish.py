@@ -1,6 +1,7 @@
 import math
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from animation import SWEEP_INTERVALS, SWEEP_END, FALL_ANGLES, CONTACT
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 LANCZOS = Image.Resampling.LANCZOS
 FONT_DIR = Path('/System/Library/Fonts/Supplemental')
@@ -42,14 +43,17 @@ def result(winner):
         ink.line((x,477,x+92,477),gold,3)
     ink.rounded_rectangle((441,1146,957,1281),radius=68,fill='#0a1b20',outline=gold,width=4)
     title('New game',403,22,0,'Arial Bold.ttf',(255,232,177))
-    return overlay.resize((466,466),LANCZOS).crop((56,32,410,430))
+    image=overlay.resize((466,466),LANCZOS)
+    return image.crop((89,32,377,176)), image.crop((137,376,329,432))
 
 
 def sweep(direction):
-    atlas=Image.new('RGBA',(12*72,4*112))
-    for j in range(4):
+    rows=SWEEP_INTERVALS+1
+    atlas=Image.new('RGBA',(12*72,rows*112))
+    for j in range(rows):
         row=Image.open('out/sweep%d.png'%(j*direction)).convert('RGBA')
-        angle=math.radians(55.5-7.5*j)
+        progress=j/SWEEP_INTERVALS
+        angle=math.radians(55.5-22.5*progress)
         for i in range(12):
             tile=Image.new('RGBA',(72,112))
             draw=ImageDraw.Draw(tile)
@@ -57,29 +61,68 @@ def sweep(direction):
             draw.ellipse((11,84-ry,65,85+ry),(3,8,10,210))
             tile=tile.filter(ImageFilter.GaussianBlur(2))
             piece=row.crop((180*i,0,180*i+180,240)).resize((90,120),LANCZOS)
-            tile.alpha_composite(piece,(-9,84-round(60+.45*60*math.cos(angle))))
+            tile.alpha_composite(lit_piece(piece,i//6),(-9,84-round(60+.45*60*math.cos(angle))))
             if j and i%6!=5:
-                tile=tile.filter(ImageFilter.GaussianBlur(j*j*.17))
+                tile=tile.filter(ImageFilter.GaussianBlur(progress**2*1.53))
             atlas.alpha_composite(tile,(i*72,j*112))
-    return atlas.resize((12*54,4*84),LANCZOS)
+    return atlas.resize((12*36,rows*56),LANCZOS)
+
+
+def lit_piece(frame, side):
+    if side==0:
+        return frame
+    r,g,b,a=frame.split()
+    return Image.merge('RGBA',(r.point(lambda v: 6+.976*v),g.point(lambda v: 8+.968*v),
+                               b.point(lambda v: 13+.949*v),a))
+
+
+def portrait(side):
+    atlas=Image.new('RGBA',(72*(SWEEP_INTERVALS+1),112))
+    for j in range(SWEEP_INTERVALS+1):
+        frame=Image.open('out/king%d_%d.png'%(side,j)).convert('RGBA')
+        tile=Image.new('RGBA',frame.size)
+        pitch=math.radians(55.5-22.5*j/SWEEP_INTERVALS)
+        ry=round(44*math.sin(pitch))
+        ImageDraw.Draw(tile).ellipse((22,168-ry,122,168+ry),(3,8,10,210))
+        tile=tile.filter(ImageFilter.GaussianBlur(4))
+        tile.alpha_composite(lit_piece(frame,side))
+        atlas.paste(tile.resize((72,112),LANCZOS),(j*72,0))
+    return atlas
 
 
 def topple(side):
-    atlas=Image.new('RGBA',(5*190,3*135))
-    for j in range(15):
+    frames=[]
+    for j in range(len(FALL_ANGLES)):
         frame=Image.open('out/fall%d_%d.png'%(side,j)).convert('RGBA')
-        if side==1:
-            r,g,b,a=frame.split()
-            frame=Image.merge('RGBA',(r.point(lambda v: 6+.976*v),g.point(lambda v: 8+.968*v),
-                                      b.point(lambda v: 13+.949*v),a))
         tile=Image.new('RGBA',frame.size)
-        draw=ImageDraw.Draw(tile)
-        reach=max(0,min(1,(j-4)/6))
-        draw.ellipse((56+reach*100,284,244+reach*322,390),fill=(5,5,10,190))
+        reach=max(0,min(1,(j/CONTACT-.4)/.6))
+        ImageDraw.Draw(tile).ellipse((56+reach*100,284,244+reach*322,390),fill=(5,5,10,190))
         tile=tile.filter(ImageFilter.GaussianBlur(13))
-        tile.alpha_composite(frame)
-        atlas.alpha_composite(tile.resize((190,135),LANCZOS),(j%5*190,j//5*135))
-    return atlas
+        tile.alpha_composite(lit_piece(frame,side))
+        frames.append(tile.resize((190,135),LANCZOS))
+    return frames
+
+
+def pack_falls(assets):
+    sides=[topple(0),topple(1)]
+    boxes=[]
+    x=y=bottom=width=0
+    for pair in zip(*sides):
+        alpha=ImageChops.lighter(*(im.getchannel('A') for im in pair))
+        left,top,right,base=alpha.getbbox()
+        w,h=right-left,base-top
+        if x+w>900:
+            x,y=0,bottom
+        boxes.append([x,y,w,h,left,top])
+        bottom=max(bottom,y+h)
+        x+=w
+        width=max(width,x)
+    for side,frames in enumerate(sides):
+        atlas=Image.new('RGBA',(width,bottom))
+        for im,(x,y,w,h,left,top) in zip(frames,boxes):
+            atlas.paste(im.crop((left,top,left+w,top+h)),(x,y))
+        assets['Fall'+str(side)]=atlas
+    return boxes
 
 
 def light():
@@ -90,7 +133,13 @@ def light():
             edge=min(1,r/232)
             band=min(1,abs(y-241)/135)
             im.putpixel((x,y),(3,12,18,round(80+85*edge**2+84*band**2)))
-    return im.resize((233,233),LANCZOS)
+    tile=im.resize((48,48),LANCZOS)
+    atlas=Image.new('RGBA',(48,8*48))
+    alpha=tile.getchannel('A')
+    for j in range(8):
+        tile.putalpha(alpha.point(lambda a: a*(j+1)/8))
+        atlas.paste(tile,(0,j*48))
+    return atlas
 
 
 def flare():
@@ -104,16 +153,24 @@ def flare():
             ring=.42*math.exp(-((r-57)/2)**2)
             alpha=min(1,glow+rays+ring)*min(1,max(0,(80-r)/12))
             im.putpixel((x,y),(255,round(156+95*glow),round(38+200*glow),round(255*alpha)))
-    return im
+    return im.resize((128,128),LANCZOS)
 
 
 def pack(dst,xml):
-    marble=Image.open('out/marble.png').convert('RGBA').resize((540,540),LANCZOS)
+    impact=SWEEP_END+CONTACT
+    timeline={'SWEEP_END':SWEEP_END,'SWEEP_INTERVALS':SWEEP_INTERVALS,
+              'IMPACT':impact,'LAST_FALL':len(FALL_ANGLES)-1,'CURTAIN':impact+24}
+    marble=Image.open('out/marble.png').convert('RGBA').resize((432,432),LANCZOS)
     assets={'Marble':marble,'Shade':light(),'Flare':flare()}
     for side,winner in enumerate(['BLACK','WHITE']):
         assets['Sweep'+str(side)]=sweep(1 if side==0 else -1)
-        assets['Fall'+str(side)]=topple(side)
-        assets['Win'+str(side)]=result(winner)
+        assets['King'+str(side)]=portrait(side)
+        assets['Win'+str(side)],assets['Restart']=result(winner)
+    boxes=pack_falls(assets)
+    with open('source/FinaleFrames.mc','w') as f:
+        for key,value in timeline.items():
+            print(f'const {key} = {value};',file=f)
+        print('const FALL_RECTS = [\n    '+',\n    '.join(map(str,boxes))+'\n];',file=f)
     for key,img in assets.items():
         img.save(dst/(key+'.png'))
         mode='automaticPalette="false"' if key=='Marble' else 'automaticPalette="false" packingFormat="png"'
