@@ -1,0 +1,37 @@
+<drawables>
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+    <bitmap id="Board0" filename="Board0.png" automaticPalette="true"/>
+    <bitmap id="Men0" filename="Men0.png" automaticPalette="true"/>
+    <bitmap id="Board1" filename="Board1.png" automaticPalette="true"/>
+    <bitmap id="Men1" filename="Men1.png" automaticPalette="true"/>
+    <bitmap id="Board2" filename="Board2.png" automaticPalette="true"/>
+    <bitmap id="Men2" filename="Men2.png" automaticPalette="true"/>
+    <bitmap id="Board3" filename="Board3.png" automaticPalette="true"/>
+    <bitmap id="Men3" filename="Men3.png" automaticPalette="true"/>
+    <bitmap id="Board4" filename="Board4.png" automaticPalette="true"/>
+    <bitmap id="Men4" filename="Men4.png" automaticPalette="true"/>
+    <bitmap id="Board5" filename="Board5.png" automaticPalette="true"/>
+    <bitmap id="Men5" filename="Men5.png" automaticPalette="true"/>
+    <bitmap id="Board6" filename="Board6.png" automaticPalette="true"/>
+    <bitmap id="Men6" filename="Men6.png" automaticPalette="true"/>
+    <bitmap id="Board7" filename="Board7.png" automaticPalette="true"/>
+    <bitmap id="Men7" filename="Men7.png" automaticPalette="true"/>
+    <bitmap id="Board8" filename="Board8.png" automaticPalette="true"/>
+    <bitmap id="Men8" filename="Men8.png" automaticPalette="true"/>
+    <bitmap id="Board9" filename="Board9.png" automaticPalette="true"/>
+    <bitmap id="Men9" filename="Men9.png" automaticPalette="true"/>
+    <bitmap id="Board10" filename="Board10.png" automaticPalette="true"/>
+    <bitmap id="Men10" filename="Men10.png" automaticPalette="true"/>
+    <bitmap id="Board11" filename="Board11.png" automaticPalette="true"/>
+    <bitmap id="Men11" filename="Men11.png" automaticPalette="true"/>
+    <bitmap id="Board12" filename="Board12.png" automaticPalette="true"/>
+    <bitmap id="Men12" filename="Men12.png" automaticPalette="true"/>
+    <bitmap id="Board13" filename="Board13.png" automaticPalette="true"/>
+    <bitmap id="Men13" filename="Men13.png" automaticPalette="true"/>
+    <bitmap id="Board14" filename="Board14.png" automaticPalette="true"/>
+    <bitmap id="Men14" filename="Men14.png" automaticPalette="true"/>
+    <bitmap id="Board15" filename="Board15.png" automaticPalette="true"/>
+    <bitmap id="Men15" filename="Men15.png" automaticPalette="true"/>
+    <bitmap id="Board16" filename="Board16.png" automaticPalette="true"/>
+    <bitmap id="Men16" filename="Men16.png" automaticPalette="true"/>
+</drawables>

@@ -1,0 +1,11 @@
+{
+  "prg": "bin/release/Rooklight.prg",
+  "baselines": "perf",
+  "scenarios": [
+    {
+      "name": "camera",
+      "script": "wait 3s",
+      "measure": "press enter; wait 500ms"
+    }
+  ]
+}
