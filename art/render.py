@@ -1,5 +1,5 @@
 import bpy as b, math, os, json
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from math import sin,cos,pi
 from bpy_extras.object_utils import world_to_camera_view
 b.ops.wm.read_factory_settings(use_empty=True)
@@ -72,7 +72,9 @@ def lathe(x,profile,m):
 def ball(x,y,z,r,m):
     b.ops.mesh.primitive_uv_sphere_add(radius=r,location=(x,y,z))
     finish(b.context.object,m)
+groups=[]
 for i in range(12):
+    before=set(s.objects)
     x=(i-5.5)*1.5
     m=ivory if i<6 else onyx
     k=i%6
@@ -109,6 +111,8 @@ for i in range(12):
         lathe(x,[(.14,h),(.25,.91),(.17,1),(0,1)],m)
         box(x,0,1.15,.114,.115,.43,gold)
         box(x,0,1.18,.36,.12,.113,gold)
+    b.context.view_layer.update()
+    groups.append((x,[(obj,obj.matrix_world.copy()) for obj in s.objects if obj not in before]))
 pieces=[o for o in s.objects if o not in board]
 b.ops.object.camera_add()
 cam=s.camera=b.context.object
@@ -136,25 +140,31 @@ for j in [0,4,8,12,16]:
     aim(cam,(0,0,.45))
     render('mirror%d'%j,2160,240)
 frames={}
-for j in [0,8,16]+[v for v in range(17) if v%8]:
-    t=j/16
-    a=math.radians(73-35*t)
-    scale=37+4*t
+for j in [8,0,16,17,18]+[v for v in range(17) if v%8]:
+    yaw=math.radians((j-8)*1.5 if j<=16 else 0)
+    a=math.radians(73 if j==17 else 38 if j==18 else 55.5)
+    scale=41 if j==18 else 37
     for o in pieces:o.hide_render=True
     for o in board:o.hide_render=False
-    dist=24/max(.001,2*t-1)
-    cam.data.clip_end=50000
-    cam.data.type='ORTHO' if j<=8 else 'PERSP'
+    dist=24
+    cam.data.type='PERSP' if j==18 else 'ORTHO'
     cam.data.ortho_scale=466/scale
-    cam.data.lens=36*dist*scale/466 if j>8 else 50
-    cam.location=(0,-dist*cos(a),dist*sin(a))
+    cam.data.lens=36*dist*scale/466
+    cam.location=(dist*cos(a)*sin(yaw),-dist*cos(a)*cos(yaw),dist*sin(a))
     aim(cam,(0,0,0))
     render('board%d'%j,932,932)
     def project(x,y):
         p=world_to_camera_view(s,cam,Vector((x,y,0)))
         return [round(466*p.x),round(466*(1-p.y))]
-    frames[j]=[project(x-4,4-y) for y in range(9) for x in range(9)]
-    for o in pieces:o.hide_render=False
+    frames[j]=dict(corners=[project(x-4,4-y) for y in range(9) for x in range(9)],
+                   centers=[project(x-3.5,3.5-y) for y in range(8) for x in range(8)],
+                   elevation=a,scale=scale)
+    for x,parts in groups:
+        pivot=Matrix.Translation((x,0,0))
+        rotate=pivot @ Matrix.Rotation(-yaw,4,'Z') @ pivot.inverted()
+        for obj,original in parts:
+            obj.matrix_world=rotate @ original
+            obj.hide_render=False
     for o in board:o.hide_render=True
     cam.data.type='ORTHO'
     cam.data.ortho_scale=18

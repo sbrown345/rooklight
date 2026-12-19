@@ -1,5 +1,6 @@
 <drawables>
     <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+    <bitmap id="Dial" filename="Dial.png" automaticPalette="true"/>
     <bitmap id="Board0" filename="Board0.png" automaticPalette="true"/>
     <bitmap id="Men0" filename="Men0.png" automaticPalette="true"/>
     <bitmap id="Board1" filename="Board1.png" automaticPalette="true"/>
@@ -34,5 +35,9 @@
     <bitmap id="Men15" filename="Men15.png" automaticPalette="true"/>
     <bitmap id="Board16" filename="Board16.png" automaticPalette="true"/>
     <bitmap id="Men16" filename="Men16.png" automaticPalette="true"/>
+    <bitmap id="Board17" filename="Board17.png" automaticPalette="true"/>
+    <bitmap id="Men17" filename="Men17.png" automaticPalette="true"/>
+    <bitmap id="Board18" filename="Board18.png" automaticPalette="true"/>
+    <bitmap id="Men18" filename="Men18.png" automaticPalette="true"/>
     <bitmap id="Floor" filename="Floor.png" automaticPalette="false" packingFormat="png"/>
 </drawables>

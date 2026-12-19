@@ -1,35 +1,44 @@
 const cli = process.env.MJ;
-const rows = (await Bun.file("source/Poses.mc").text()).split("const ROWS = ")[1]!;
-const poses = JSON.parse(rows.split(";")[0]!) as number[][];
+const src = (await Bun.file("source/Poses.mc").text()).split("const CENTERS = ")[1]!;
+const centers = JSON.parse(src.split(";")[0]!) as number[][];
 const opening = ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3"];
+const lines: Record<string, string[]> = {
+    high: opening, classic: opening, low: opening,
+    orbit: ["a2a4","e7e5","g1f3","d7d5","f3e5","h7h5","b1c3","h5h4"],
+    castle: ["e2e4","e7e5","g1f3","b8c6","f1c4","g8f6","e1g1"],
+};
+const captureAt: Record<string, number> = { high: 2, classic: 2, low: 2, orbit: 4 };
 function square(s:string) {
     return (8-Number(s[1]))*8+s.charCodeAt(0)-97;
 }
 function tap(frame:number, sq:number) {
-    const r = 2*Math.floor(sq/8);
-    const row = poses[frame]!;
-    const x = 233+(row[r]!+row[r+2]!)*(2*(sq%8)-7)/16;
-    const y = (row[r+1]!+row[r+3]!)/2;
-    return `tap ${Math.round(x)} ${Math.round(y)}`;
+    const c = centers[frame]!;
+    return `tap ${Math.round(c[sq]!)} ${Math.round(c[64+sq]!)}`;
 }
-for (const name of ["high","classic","low","tilt","castle"]) {
-    const line = name==="castle" ? ["e2e4","e7e5","g1f3","b8c6","f1c4","g8f6","e1g1"] : opening;
-    const script = ["wait 3500ms"];
+for (const [name, line] of Object.entries(lines)) {
+    const script = ["wait 3500ms", "expect view.pose == 8"];
     let pose = 8;
-    function angle(next:number) {
-        if (pose!==next) {
-            script.push(next===0 ? "press up" : next===16 ? "press down" : "press enter","wait 1200ms");
-            pose=next;
-        }
-        script.push("expect view.pose == "+pose);
+    let orbit = false;
+    function press(key:string, next:number) {
+        script.push("press "+key, "wait 1200ms", "expect view.pose == "+next);
+        pose = next;
     }
-    angle(name==="high" ? 0 : name==="low" ? 16 : 8);
+    if (name==="high") press("up", 17);
+    if (name==="low") press("down", 18);
+    if (name==="orbit") { press("enter", 8); script.push("wait 3s"); orbit = true; }
     for (const [i,move] of line.entries()) {
-        const from=square(move), to=square(move.slice(2));
+        if (name==="orbit" && i===line.length-1) { press("enter", 8); orbit = false; }
+        const from=square(move), to=square(move.slice(2)), file=to%8;
         script.push(tap(pose,from),"wait 450ms","expect view.selected == "+from);
-        if (name==="tilt") angle([16,0,8,16,0][i]!);
-        if (i===2 && name!=="castle") script.push("shot out/visuals/"+name+"-capture.png");
-        script.push(tap(pose,to),"wait 1500ms","expect view.lastTo == "+to, "expect view.step == 16", "expect view.pose == "+pose);
+        if (i===captureAt[name]) script.push("shot out/visuals/"+name+"-capture.png");
+        script.push(tap(pose,to),"frames 7","expect view.step == 8");
+        const departure = pose;
+        if (orbit) {
+            const aim = file<3 ? 0 : file>4 ? 16 : pose;
+            pose += Math.max(-8, Math.min(8, aim-pose));
+        }
+        script.push("expect view.pose == "+(departure+pose)/2, "wait 900ms",
+            "expect view.lastTo == "+to, "expect view.step == 16", "expect view.pose == "+pose);
     }
     if (name==="castle") script.push("expect view.rookFrom == 63","expect view.rookTo == 61");
     script.push("wait 500ms","shot out/visuals/"+name+"-final.png","perf");

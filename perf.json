@@ -4,8 +4,8 @@
   "scenarios": [
     {
       "name": "camera",
-      "script": "wait 3s",
-      "measure": "press enter; wait 500ms"
+      "script": "wait 1s; press enter; wait 4s; tap 104 309",
+      "measure": "tap 104 248; wait 1s"
     }
   ]
 }

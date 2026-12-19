@@ -4,7 +4,9 @@ Play local two-player chess on a Garmin fenix 9 Pro 51 mm. White plays from the 
 
 Tap a piece, then a marked square. Gold dots show legal destinations and red outlines show captures. Tap the selected piece or press BACK to cancel. To castle, move the king two squares. For promotion, tap the queen, rook, bishop or knight in the picker. Threefold repetition and the 50-move rule trigger automatic draws.
 
-Press START to cycle from the tilted board to perspective, then overhead and back. UP goes straight overhead and DOWN goes to perspective. You can switch with a piece selected. As a move starts, the camera tilts and then returns to your chosen angle at landing. The knight jumps higher than other pieces. During castling the rook slides under the king. The app ignores taps and angle buttons during the move. The gold line at launch tracks camera loading.
+The camera starts fixed. Press START to enable orbit. A move ending on files a through c turns the view toward the queenside. Files f through h turn it toward the kingside. Each move turns at most 12 degrees, stopping at 12 degrees either side of centre. The camera holds its heading on d and e. Its height and distance stay constant, and it stays at the new angle after landing.
+
+Press START again to return to the fixed centre view. UP selects a fixed high view and DOWN selects fixed perspective. The gold line shows orbit frames loading. During a move the app ignores taps and camera buttons. Knights jump higher than other pieces and the rook slides under the king during castling.
 
 ## Build and replay
 
@@ -17,7 +19,7 @@ mj build . --release
 bun demo.ts
 ```
 
-If mj is not linked, set MJ to the absolute path of MonkeyJump's src/cli.ts and use `bun "$MJ"` for each mj command. The replay script reads MJ too. It records the Scandinavian Defence in all three views and switches camera during a fourth game. A fifth replay castles kingside. Open the animated PNGs in out/visuals. The script checks the selected square, destination and animation completion after each move.
+If mj is not linked, set MJ to the absolute path of MonkeyJump's src/cli.ts and use `bun "$MJ"` for each mj command. The replay script reads MJ too. It records the Scandinavian Defence in all three views and plays a fourth game with orbit enabled. A fifth replay castles kingside. Open the animated PNGs in out/visuals. The script checks the selected square, camera angle halfway through each move, destination and final camera angle.
 
 ## Rebuild the artwork
 
@@ -29,4 +31,4 @@ blender -b -t 6 -P art/render.py
 python3 art/pack.py
 ```
 
-Cycles renders the empty board and a separate sheet of twelve pieces at each of 17 camera positions. The packer adds contact shadows, scales the pieces in two bands for perspective and writes the projected rank edges. The app uses those edges both to locate pieces and to map taps back to squares. Intermediate frames use smaller backgrounds. The three resting views use full resolution. Five extra Cycles renders look up from below the board for the reflections. The floor atlas combines them with softened silhouettes and contact shadows. During flight the app separates the shadow and reflection, moving both with the height of the piece. These effects are confined to the board plane. A piece cannot cast a shadow onto its neighbour.
+Cycles renders the empty board and twelve pieces from 17 horizontal orbit positions and two additional fixed views. The packer exports the projected corners and centres of every square and a back-to-front drawing order. The app uses those projections to draw highlights, place pieces and locate taps. Orbit frames share a fixed dial and colour palette. Five extra Cycles renders look up from below the board for the reflections. The floor atlas combines them with softened silhouettes and contact shadows. During flight the app separates the shadow and reflection, moving both with the height of the piece. These effects are confined to the board plane. A piece cannot cast a shadow onto its neighbour.

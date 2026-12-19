@@ -6,24 +6,27 @@ const FILES = ["a","b","c","d","e","f","g","h"];
 const PIECES = ["","Pawn","Knight","Bishop","Rook","Queen","King"];
 const FLIGHT = 16;
 const EASE = [0,1,4,9,16,23,32,41,50,59,68,77,84,91,96,99,100];
-const CAM = [0,0,1,2,4,6,7,8,8,8,7,6,4,2,1,0,0];
+const EDGES = [0,2,20,18,0];
 
 class RooklightView extends WatchUi.View {
     var game as Chess = new Chess();
     var selected as Number = -1;
     var legal as Array<Number> = [];
+    var orbit as Boolean = false;
+    var departure as Number = 8;
     var target as Number = 8;
     var pose as Number = 8;
     var loaded as Number = -1;
     var base as BitmapResource?;
+    var dial as BitmapResource?;
     var men as BufferedBitmap?;
-    var boards as Array<BitmapResource?> = new [17];
-    var sheets as Array<BufferedBitmap?> = new [17];
+    var boards as Array<BitmapResource?> = new [19];
+    var sheets as Array<BufferedBitmap?> = new [19];
     var warm as Number = 0;
     var labels as BufferedBitmap?;
     var lastTitle as String = "";
     var lastLabel as String = "";
-    var rows as Array<Number>;
+    var corners as Array<Number>;
     var centers as Array<Number>;
     var lastFrom as Number = -1;
     var lastTo as Number = -1;
@@ -40,14 +43,30 @@ class RooklightView extends WatchUi.View {
 
     function initialize() {
         View.initialize();
-        rows = ROWS[pose] as Array<Number>;
+        corners = CORNERS[pose] as Array<Number>;
         centers = CENTERS[pose] as Array<Number>;
     }
 
-    function angle(n as Number) as Void {
+    function camera(frame as Number, follow as Boolean) as Void {
         if (step<FLIGHT) { return; }
-        target = n;
+        orbit = follow;
+        target = frame;
+        caption = follow ? "Orbit" : "Fixed";
         WatchUi.requestUpdate();
+    }
+
+    function side(x as Number, y as Number, a as Number, b as Number) as Number {
+        return (corners[b]-corners[a])*(y-corners[a+1]) - (corners[b+1]-corners[a+1])*(x-corners[a]);
+    }
+
+    function squareAt(x as Number, y as Number) as Number {
+        var row = -1;
+        var col = -1;
+        for (var k=0; k<=8; k++) {
+            if (side(x,y,k*18,k*18+16)>=0) { row = k; }
+            if (side(x,y,k*2,k*2+144)<=0) { col = k; }
+        }
+        return row<0 || col<0 || row>=8 || col>=8 ? -1 : row*8+col;
     }
 
     function clearSelection() as Void {
@@ -80,15 +99,10 @@ class RooklightView extends WatchUi.View {
             }
             return;
         }
-        for (var r=0; r<8; r++) {
-            var t = rows[2*r+1];
-            var b = rows[2*r+3];
-            if (y<t || y>=b) { continue; }
-            var w = rows[2*r]+(rows[2*r+2]-rows[2*r])*(y-t)/(b-t);
-            if (x<233-w || x>=233+w) { break; }
-            var i = r*8+(x-233+w)*4/w;
+        var i = squareAt(x,y);
+        if (i>=0) {
             if (legal.indexOf(i)>=0) {
-                if (game.board[selected].abs()==1 && (r==0 || r==7)) {
+                if (game.board[selected].abs()==1 && (i<8 || i>=56)) {
                     pending = i;
                     WatchUi.requestUpdate();
                 } else {
@@ -102,7 +116,6 @@ class RooklightView extends WatchUi.View {
                 WatchUi.requestUpdate();
                 return;
             }
-            break;
         }
         clearSelection();
     }
@@ -119,6 +132,11 @@ class RooklightView extends WatchUi.View {
             rookTo = (i+selected)/2;
             inFlight[rookFrom] = 0;
         }
+        departure = pose;
+        if (orbit) {
+            if (i%8<3 && pose>0) { target = pose-8; }
+            if (i%8>4 && pose<16) { target = pose+8; }
+        }
         lastFrom = selected;
         lastTo = i;
         caption = square(selected)+(capture ? "  x  " : "  -  ")+square(i);
@@ -128,16 +146,19 @@ class RooklightView extends WatchUi.View {
     }
 
     function mark(dc as Dc, i as Number, ink as Number) as Void {
-        var r = i/8*2;
-        var hw = (rows[r]+rows[r+2])/16;
+        var corner = (i+i/8)*2;
         dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(3);
-        dc.drawRectangle(centers[i]-hw+2,rows[r+1]+2,hw*2-4,rows[r+3]-rows[r+1]-4);
+        for (var k=0; k<4; k++) {
+            var a = corner+EDGES[k];
+            var b = corner+EDGES[k+1];
+            dc.drawLine(corners[a],corners[a+1],corners[b],corners[b+1]);
+        }
     }
 
     function piece(dc as Dc, n as Number, rank as Number, x as Number, y as Number) as Void {
         var u = (n>0 ? n-1 : 5-n)*48;
-        var v = pose<=8 ? 0 : (rank/4)*80;
+        var v = pose==18 ? (rank/4)*80 : 0;
         slice[:bitmapX]=u;
         slice[:bitmapY]=v;
         dc.drawBitmap2(x-24-u,y-60-v,men as BufferedBitmap,slice);
@@ -159,7 +180,7 @@ class RooklightView extends WatchUi.View {
 
     function floorEffect(dc as Dc, n as Number, x as Number, y as Number, lift as Number) as Void {
         var u = (n>0 ? n-1 : 5-n)*64;
-        var v = ((pose+2)/4)*88;
+        var v = (pose==17 ? 0 : pose==18 ? 4 : 2)*88;
         floorSlice[:bitmapX] = u;
         if (lift>2) {
             floorSlice[:bitmapY] = 528;
@@ -189,49 +210,58 @@ class RooklightView extends WatchUi.View {
     function onUpdate(dc as Dc) as Void {
         if (step<FLIGHT) {
             step++;
-            var peak = target==8 ? 16 : 8;
-            pose = target+(peak-target)*CAM[step]/8;
-        } else if (pose!=target) { pose += pose<target ? 1 : -1; }
+            pose = departure+(target-departure)*(EASE[step]+6)/100;
+        } else { pose = target; }
         if (loaded!=pose) {
             loadPose(dc,pose);
-            rows = ROWS[pose] as Array<Number>;
+            corners = CORNERS[pose] as Array<Number>;
             centers = CENTERS[pose] as Array<Number>;
             base = boards[pose];
             men = sheets[pose];
             loaded = pose;
-        } else if (warm<17 && step==FLIGHT && selected<0) {
+        } else if (orbit && warm<17 && step==FLIGHT && selected<0) {
             loadPose(dc,warm);
             warm++;
         }
-        if (pose%8==0) { dc.drawBitmap(0,0,base as BitmapResource); }
-        else { dc.drawScaledBitmap(0,0,466,466,base as BitmapResource); }
+        if (pose<=16) {
+            if (dial==null) { dial = WatchUi.loadResource(Rez.Drawables.Dial) as BitmapResource; }
+            dc.drawBitmap(0,0,dial as BitmapResource);
+            dc.drawBitmap(33,61,base as BitmapResource);
+        } else {
+            dc.drawBitmap(0,0,base as BitmapResource);
+        }
         if (lastTo>=0) {
             mark(dc,lastFrom,0xc29048);
             mark(dc,lastTo,0xe5b458);
         }
         if (selected>=0) { mark(dc,selected,0xffed7a); }
         if (floorMap==null) { loadFloor(); }
-        dc.setClip(0,rows[1],466,rows[17]-rows[1]);
+        var top = corners[1]<corners[17] ? corners[1] : corners[17];
+        var bottom = corners[145]>corners[161] ? corners[145] : corners[161];
+        dc.setClip(0,top,466,bottom-top);
         var flying = step<FLIGHT;
         var visible = flying ? inFlight : game.board;
         var a = EASE[step];
         var mx = flying ? centers[lastFrom]+(centers[lastTo]-centers[lastFrom])*a/100 : 0;
-        var my = flying ? centers[64+lastFrom/8]+(centers[64+lastTo/8]-centers[64+lastFrom/8])*a/100 : 0;
+        var my = flying ? centers[64+lastFrom]+(centers[64+lastTo]-centers[64+lastFrom])*a/100 : 0;
         var castling = flying && rookFrom>=0;
         var rx = castling ? centers[rookFrom]+(centers[rookTo]-centers[rookFrom])*a/100 : 0;
-        var lift = (mover.abs()==2 ? 48 : 20)*step*(FLIGHT-step)/64;
+        var ry = castling ? centers[64+rookFrom]+(centers[64+rookTo]-centers[64+rookFrom])*a/100 : 0;
+        var lift = (mover.abs()==2 ? 28 : castling ? 18 : 6)*step*(FLIGHT-step)/64;
         for (var i=0; i<64; i++) {
             var n = visible[i];
-            if (n!=0) { floorEffect(dc,n,centers[i],centers[64+i/8],selected==i ? 5 : 0); }
+            if (n!=0) { floorEffect(dc,n,centers[i],centers[64+i],selected==i ? 5 : 0); }
         }
-        if (castling) { floorEffect(dc,game.board[rookTo],rx,my,0); }
+        if (castling) { floorEffect(dc,game.board[rookTo],rx,ry,0); }
         if (flying) { floorEffect(dc,mover,mx,my,lift); }
         dc.clearClip();
-        for (var i=0; i<64; i++) {
+        var order = DRAW_ORDER[pose];
+        for (var j=0; j<64; j++) {
+            var i = order[j];
             var n = visible[i];
-            if (n!=0) { piece(dc,n,i/8,centers[i],centers[64+i/8]-(selected==i ? 5 : 0)); }
+            if (n!=0) { piece(dc,n,i/8,centers[i],centers[64+i]-(selected==i ? 5 : 0)); }
         }
-        if (castling) { piece(dc,game.board[rookTo],rookTo/8,rx,my); }
+        if (castling) { piece(dc,game.board[rookTo],rookTo/8,rx,ry); }
         if (flying) { piece(dc,mover,lastTo/8,mx,my-lift); }
         for (var k=0; k<legal.size(); k++) {
             var sq = legal[k];
@@ -239,9 +269,9 @@ class RooklightView extends WatchUi.View {
                 mark(dc,sq,0xff5938);
             } else {
                 dc.setColor(0x143532,Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(centers[sq],centers[64+sq/8],8);
+                dc.fillCircle(centers[sq],centers[64+sq],8);
                 dc.setColor(0xffdf73,Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(centers[sq],centers[64+sq/8],5);
+                dc.fillCircle(centers[sq],centers[64+sq],5);
             }
         }
         var turn = (flying ? -game.turn : game.turn)>0 ? "White" : "Black";
@@ -267,7 +297,7 @@ class RooklightView extends WatchUi.View {
         dc.setClip(105,399,256,45);
         dc.drawBitmap(105,344,labels as BufferedBitmap);
         dc.clearClip();
-        if (warm<17) {
+        if (orbit && warm<17) {
             dc.setColor(0xe0b976,Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(191,439,5*(warm+1),2);
         }
@@ -276,6 +306,6 @@ class RooklightView extends WatchUi.View {
             dc.fillRoundedRectangle(65,190,336,86,18);
             for (var j=0; j<4; j++) { piece(dc,(5-j)*game.turn,4,107+j*84,246); }
         }
-        if (pose!=target || step<FLIGHT || (warm<17 && selected<0)) { WatchUi.requestUpdate(); }
+        if (pose!=target || step<FLIGHT || (orbit && warm<17 && selected<0)) { WatchUi.requestUpdate(); }
     }
 }

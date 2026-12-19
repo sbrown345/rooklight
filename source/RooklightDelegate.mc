@@ -11,17 +11,17 @@ class RooklightDelegate extends WatchUi.BehaviorDelegate {
 
     function onKey(e as KeyEvent) as Boolean {
         if (e.getKey()!=WatchUi.KEY_ENTER) { return false; }
-        view.angle(view.target == 16 ? 0 : view.target + 8);
+        view.camera(8,!view.orbit);
         return true;
     }
 
     function onNextPage() as Boolean {
-        view.angle(16);
+        view.camera(18,false);
         return true;
     }
 
     function onPreviousPage() as Boolean {
-        view.angle(0);
+        view.camera(17,false);
         return true;
     }
 
