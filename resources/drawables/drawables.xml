@@ -34,4 +34,5 @@
     <bitmap id="Men15" filename="Men15.png" automaticPalette="true"/>
     <bitmap id="Board16" filename="Board16.png" automaticPalette="true"/>
     <bitmap id="Men16" filename="Men16.png" automaticPalette="true"/>
+    <bitmap id="Floor" filename="Floor.png" automaticPalette="false" packingFormat="png"/>
 </drawables>

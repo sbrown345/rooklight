@@ -4,7 +4,9 @@ import Toybox.WatchUi;
 
 const FILES = ["a","b","c","d","e","f","g","h"];
 const PIECES = ["","Pawn","Knight","Bishop","Rook","Queen","King"];
-const EASE = [0,3,12,25,41,59,75,88,97,100];
+const FLIGHT = 16;
+const EASE = [0,1,4,9,16,23,32,41,50,59,68,77,84,91,96,99,100];
+const CAM = [0,0,1,2,4,6,7,8,8,8,7,6,4,2,1,0,0];
 
 class RooklightView extends WatchUi.View {
     var game as Chess = new Chess();
@@ -22,9 +24,14 @@ class RooklightView extends WatchUi.View {
     var lastTitle as String = "";
     var lastLabel as String = "";
     var rows as Array<Number>;
+    var centers as Array<Number>;
     var lastFrom as Number = -1;
     var lastTo as Number = -1;
-    var step as Number = 9;
+    var step as Number = FLIGHT;
+    var mover as Number = 0;
+    var rookFrom as Number = -1;
+    var rookTo as Number = -1;
+    var inFlight as Array<Number> = [];
     var pending as Number = -1;
     var state as String = "";
     var caption as String = "Tap a piece";
@@ -34,9 +41,11 @@ class RooklightView extends WatchUi.View {
     function initialize() {
         View.initialize();
         rows = ROWS[pose] as Array<Number>;
+        centers = CENTERS[pose] as Array<Number>;
     }
 
     function angle(n as Number) as Void {
+        if (step<FLIGHT) { return; }
         target = n;
         WatchUi.requestUpdate();
     }
@@ -53,7 +62,7 @@ class RooklightView extends WatchUi.View {
     }
 
     function tap(x as Number, y as Number) as Void {
-        if (step < 9 || pose != target) { return; }
+        if (step < FLIGHT || pose != target) { return; }
         if (pending >= 0) {
             if (y>=190 && y<276 && x>=65 && x<401) {
                 moveTo(pending,5-(x-65)/84);
@@ -99,8 +108,17 @@ class RooklightView extends WatchUi.View {
     }
 
     function moveTo(i as Number, promote as Number) as Void {
-        var capture = game.board[i]!=0 || (game.board[selected].abs()==1 && selected%8!=i%8);
+        mover = game.board[selected];
+        var capture = game.board[i]!=0 || (mover.abs()==1 && selected%8!=i%8);
+        inFlight = game.board.slice(0,null);
         if (!game.play(selected,i,promote)) { return; }
+        inFlight[selected] = 0;
+        rookFrom = -1;
+        if (mover.abs()==6 && (i-selected).abs()==2) {
+            rookFrom = i>selected ? selected+3 : selected-4;
+            rookTo = (i+selected)/2;
+            inFlight[rookFrom] = 0;
+        }
         lastFrom = selected;
         lastTo = i;
         caption = square(selected)+(capture ? "  x  " : "  -  ")+square(i);
@@ -109,22 +127,12 @@ class RooklightView extends WatchUi.View {
         clearSelection();
     }
 
-    function cx(i as Number) as Number {
-        var r = i/8*2;
-        return 233+(rows[r]+rows[r+2])*(2*(i%8)-7)/16;
-    }
-
-    function cy(i as Number) as Number {
-        var r = i/8*2;
-        return (rows[r+1]+rows[r+3])/2;
-    }
-
     function mark(dc as Dc, i as Number, ink as Number) as Void {
         var r = i/8*2;
         var hw = (rows[r]+rows[r+2])/16;
         dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(3);
-        dc.drawRectangle(cx(i)-hw+2,rows[r+1]+2,hw*2-4,rows[r+3]-rows[r+1]-4);
+        dc.drawRectangle(centers[i]-hw+2,rows[r+1]+2,hw*2-4,rows[r+3]-rows[r+1]-4);
     }
 
     function piece(dc as Dc, n as Number, rank as Number, x as Number, y as Number) as Void {
@@ -133,6 +141,35 @@ class RooklightView extends WatchUi.View {
         slice[:bitmapX]=u;
         slice[:bitmapY]=v;
         dc.drawBitmap2(x-24-u,y-60-v,men as BufferedBitmap,slice);
+    }
+
+    var floorMap as BufferedBitmap?;
+    var floorSlice as {:bitmapX as Number, :bitmapY as Number, :bitmapWidth as Number, :bitmapHeight as Number}
+        = {:bitmapX=>0, :bitmapY=>0, :bitmapWidth=>64, :bitmapHeight=>88};
+
+    function loadFloor() as Void {
+        var source = WatchUi.loadResource(Rez.Drawables.Floor) as BitmapResource;
+        var map = Graphics.createBufferedBitmap({:width=>source.getWidth(), :height=>source.getHeight()}).get() as BufferedBitmap;
+        var dc = map.getDc();
+        dc.setColor(Graphics.COLOR_TRANSPARENT,Graphics.COLOR_TRANSPARENT);
+        dc.clear();
+        dc.drawBitmap(0,0,source);
+        floorMap = map;
+    }
+
+    function floorEffect(dc as Dc, n as Number, x as Number, y as Number, lift as Number) as Void {
+        var u = (n>0 ? n-1 : 5-n)*64;
+        var v = ((pose+2)/4)*88;
+        floorSlice[:bitmapX] = u;
+        if (lift>2) {
+            floorSlice[:bitmapY] = 528;
+            dc.drawBitmap2(x-30-u,y-32-528+lift,floorMap as BufferedBitmap,floorSlice);
+            v = 440;
+            x += lift/2;
+            y -= lift/3;
+        }
+        floorSlice[:bitmapY] = v;
+        dc.drawBitmap2(x-30-u,y-32-v,floorMap as BufferedBitmap,floorSlice);
     }
 
     function loadPose(dc as Dc, frame as Number) as Void {
@@ -150,14 +187,19 @@ class RooklightView extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
-        if (pose!=target) { pose += pose<target ? 1 : -1; }
+        if (step<FLIGHT) {
+            step++;
+            var peak = target==8 ? 16 : 8;
+            pose = target+(peak-target)*CAM[step]/8;
+        } else if (pose!=target) { pose += pose<target ? 1 : -1; }
         if (loaded!=pose) {
             loadPose(dc,pose);
             rows = ROWS[pose] as Array<Number>;
+            centers = CENTERS[pose] as Array<Number>;
             base = boards[pose];
             men = sheets[pose];
             loaded = pose;
-        } else if (warm<17 && step==9 && selected<0) {
+        } else if (warm<17 && step==FLIGHT && selected<0) {
             loadPose(dc,warm);
             warm++;
         }
@@ -168,34 +210,44 @@ class RooklightView extends WatchUi.View {
             mark(dc,lastTo,0xe5b458);
         }
         if (selected>=0) { mark(dc,selected,0xffed7a); }
+        if (floorMap==null) { loadFloor(); }
+        dc.setClip(0,rows[1],466,rows[17]-rows[1]);
+        var flying = step<FLIGHT;
+        var visible = flying ? inFlight : game.board;
+        var a = EASE[step];
+        var mx = flying ? centers[lastFrom]+(centers[lastTo]-centers[lastFrom])*a/100 : 0;
+        var my = flying ? centers[64+lastFrom/8]+(centers[64+lastTo/8]-centers[64+lastFrom/8])*a/100 : 0;
+        var castling = flying && rookFrom>=0;
+        var rx = castling ? centers[rookFrom]+(centers[rookTo]-centers[rookFrom])*a/100 : 0;
+        var lift = (mover.abs()==2 ? 48 : 20)*step*(FLIGHT-step)/64;
         for (var i=0; i<64; i++) {
-            var n = game.board[i];
-            if (n!=0 && (step==9 || i!=lastTo)) {
-                piece(dc,n,i/8,cx(i),cy(i)-(selected==i ? 5 : 0));
-            }
+            var n = visible[i];
+            if (n!=0) { floorEffect(dc,n,centers[i],centers[64+i/8],selected==i ? 5 : 0); }
         }
+        if (castling) { floorEffect(dc,game.board[rookTo],rx,my,0); }
+        if (flying) { floorEffect(dc,mover,mx,my,lift); }
+        dc.clearClip();
+        for (var i=0; i<64; i++) {
+            var n = visible[i];
+            if (n!=0) { piece(dc,n,i/8,centers[i],centers[64+i/8]-(selected==i ? 5 : 0)); }
+        }
+        if (castling) { piece(dc,game.board[rookTo],rookTo/8,rx,my); }
+        if (flying) { piece(dc,mover,lastTo/8,mx,my-lift); }
         for (var k=0; k<legal.size(); k++) {
             var sq = legal[k];
             if (game.board[sq]!=0) {
                 mark(dc,sq,0xff5938);
             } else {
                 dc.setColor(0x143532,Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(cx(sq),cy(sq),8);
+                dc.fillCircle(centers[sq],centers[64+sq/8],8);
                 dc.setColor(0xffdf73,Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(cx(sq),cy(sq),5);
+                dc.fillCircle(centers[sq],centers[64+sq/8],5);
             }
         }
-        if (step<9) {
-            step++;
-            var a = EASE[step];
-            var x = cx(lastFrom)+(cx(lastTo)-cx(lastFrom))*a/100;
-            var y = cy(lastFrom)+(cy(lastTo)-cy(lastFrom))*a/100;
-            piece(dc,game.board[lastTo],lastTo/8,x,y-a*(100-a)/240);
-        }
-        var turn = game.turn>0 ? "White" : "Black";
-        var title = state.equals("") ? turn : (state.equals("Check") ? turn+" in check" : state);
+        var turn = (flying ? -game.turn : game.turn)>0 ? "White" : "Black";
+        var title = flying || state.equals("") ? turn : (state.equals("Check") ? turn+" in check" : state);
         var label = selected<0 ? caption : PIECES[game.board[selected].abs()]+"  "+square(selected);
-        if (!state.equals("") && !state.equals("Check")) { label = "New game"; }
+        if (!flying && !state.equals("") && !state.equals("Check")) { label = "New game"; }
         if (!lastTitle.equals(title) || !lastLabel.equals(label)) {
             if (labels==null) {
                 labels = Graphics.createBufferedBitmap({:width=>256,:height=>100}).get() as BufferedBitmap;
@@ -224,6 +276,6 @@ class RooklightView extends WatchUi.View {
             dc.fillRoundedRectangle(65,190,336,86,18);
             for (var j=0; j<4; j++) { piece(dc,(5-j)*game.turn,4,107+j*84,246); }
         }
-        if (pose!=target || step<9 || (warm<17 && selected<0)) { WatchUi.requestUpdate(); }
+        if (pose!=target || step<FLIGHT || (warm<17 && selected<0)) { WatchUi.requestUpdate(); }
     }
 }

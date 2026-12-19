@@ -127,6 +127,14 @@ def render(name,w,h):
     s.render.resolution_y=h
     s.render.filepath=os.path.abspath('out/'+name+'.png')
     b.ops.render.render(write_still=True)
+for o in board:o.hide_render=True
+cam.data.type='ORTHO'
+cam.data.ortho_scale=18
+for j in [0,4,8,12,16]:
+    a=math.radians(73-35*j/16)
+    cam.location=(0,-20*cos(a),.45-20*sin(a))
+    aim(cam,(0,0,.45))
+    render('mirror%d'%j,2160,240)
 frames={}
 for j in [0,8,16]+[v for v in range(17) if v%8]:
     t=j/16
