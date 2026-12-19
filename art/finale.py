@@ -1,0 +1,53 @@
+import math
+from mathutils import Matrix, Vector
+
+def bake(scene, camera, board, groups, aim, render):
+    camera.data.type = 'ORTHO'
+    camera.data.ortho_scale = 9
+    camera.location = (0, 0, 20)
+    camera.rotation_euler = (0, 0, 0)
+    for _, parts in groups:
+        for obj, _ in parts:
+            obj.hide_render = True
+    render('marble', 1080, 1080)
+    for obj in board:
+        obj.hide_render = True
+    for idx in [0,1,2,3,-1,-2,-3]:
+        yaw = math.radians(79*idx/3)
+        pitch = math.radians(55.5 - 7.5*abs(idx))
+        camera.data.ortho_scale = 18
+        camera.location = (0,-20*math.cos(pitch),20*math.sin(pitch)+.45)
+        aim(camera, (0,0,.45))
+        for x, parts in groups:
+            pivot = Matrix.Translation((x,0,0))
+            rotation = pivot @ Matrix.Rotation(-yaw,4,'Z') @ pivot.inverted()
+            for obj, original in parts:
+                obj.matrix_world = rotation @ original
+                obj.hide_render = False
+        render('sweep%d'%idx,2160,240)
+    for _, parts in groups:
+        for obj, _ in parts:
+            obj.hide_render=True
+    samples = scene.cycles.samples
+    scene.cycles.samples = 10
+    camera.data.ortho_scale = 304/122
+    focus = Vector(((152-72)/122,0,(166-108)/122/math.cos(pitch)))
+    camera.location = focus + Vector((0,-20*math.cos(pitch),20*math.sin(pitch)))
+    aim(camera,focus)
+    for side, index in enumerate([5,11]):
+        x, parts = groups[index]
+        yaw = math.radians(79 if side==0 else -79)
+        rest = Matrix.Rotation(-yaw,4,'Z') @ Matrix.Translation((-x,0,0))
+        body = [rest @ world @ v.co for obj,world in parts for v in obj.data.vertices]
+        for frame, degrees in enumerate([0,2,5,10,17,26,37,51,68,85,99,95,92,96,99]):
+            angle = math.radians(degrees)
+            tilt = Matrix.Rotation(angle,4,'Y')
+            z = -min((tilt @ vertex).z for vertex in body)
+            place = Matrix.Translation((.395*(1-math.cos(angle)),0,z))
+            for obj,original in parts:
+                obj.matrix_world = place @ tilt @ rest @ original
+                obj.hide_render = False
+            render('fall%d_%d'%(side,frame),608,432)
+        for obj,_ in parts:
+            obj.hide_render=True
+    scene.cycles.samples = samples

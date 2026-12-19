@@ -104,6 +104,8 @@ def floor_atlas():
 
 floor_atlas()
 xml.append('    <bitmap id="Floor" filename="Floor.png" automaticPalette="false" packingFormat="png"/>')
+from finish import pack
+pack(dst,xml)
 (dst/'drawables.xml').write_text('\n'.join(xml+['</drawables>','']))
 with open('source/Poses.mc','w') as f:
     for name in ['Board','Men']:

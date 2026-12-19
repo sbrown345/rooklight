@@ -131,6 +131,12 @@ def render(name,w,h):
     s.render.resolution_y=h
     s.render.filepath=os.path.abspath('out/'+name+'.png')
     b.ops.render.render(write_still=True)
+import sys
+sys.path.insert(0,os.path.dirname(__file__))
+from finale import bake
+bake(s,cam,board,groups,aim,render)
+if '--finale-only' in sys.argv:
+    sys.exit(0)
 for o in board:o.hide_render=True
 cam.data.type='ORTHO'
 cam.data.ortho_scale=18

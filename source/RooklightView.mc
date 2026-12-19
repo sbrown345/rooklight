@@ -9,6 +9,7 @@ const EASE = [0,1,4,9,16,23,32,41,50,59,68,77,84,91,96,99,100];
 const EDGES = [0,2,20,18,0];
 
 class RooklightView extends WatchUi.View {
+    var finale as Finale?;
     var game as Chess = new Chess();
     var selected as Number = -1;
     var legal as Array<Number> = [];
@@ -48,7 +49,7 @@ class RooklightView extends WatchUi.View {
     }
 
     function camera(frame as Number, follow as Boolean) as Void {
-        if (step<FLIGHT) { return; }
+        if (step<FLIGHT || skipFinale() || finale!=null) { return; }
         orbit = follow;
         target = frame;
         caption = follow ? "Orbit" : "Fixed";
@@ -80,8 +81,16 @@ class RooklightView extends WatchUi.View {
         return FILES[i%8] + (8-i/8);
     }
 
+    function skipFinale() as Boolean {
+        var shot = finale;
+        if (shot==null || shot.frame>=CURTAIN) { return false; }
+        shot.frame = CURTAIN;
+        WatchUi.requestUpdate();
+        return true;
+    }
+
     function tap(x as Number, y as Number) as Void {
-        if (step < FLIGHT || pose != target) { return; }
+        if (step < FLIGHT || pose != target || skipFinale()) { return; }
         if (pending >= 0) {
             if (y>=190 && y<276 && x>=65 && x<401) {
                 moveTo(pending,5-(x-65)/84);
@@ -90,6 +99,7 @@ class RooklightView extends WatchUi.View {
         }
         if (!state.equals("") && !state.equals("Check")) {
             if (y>380) {
+                finale = null;
                 game = new Chess();
                 state = "";
                 lastFrom = -1;
@@ -208,6 +218,21 @@ class RooklightView extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
+        if (step==FLIGHT && state.equals("Checkmate")) {
+            if (finale==null) {
+                sheets = new [19];
+                boards = new [19];
+                floorMap = null;
+                base = null;
+                men = null;
+                dial = null;
+                loaded = -1;
+                warm = 0;
+                finale = new Finale(game,lastTo,pose,centers);
+            }
+            (finale as Finale).draw(dc,game.board);
+            return;
+        }
         if (step<FLIGHT) {
             step++;
             pose = departure+(target-departure)*(EASE[step]+6)/100;
@@ -277,7 +302,7 @@ class RooklightView extends WatchUi.View {
         var turn = (flying ? -game.turn : game.turn)>0 ? "White" : "Black";
         var title = flying || state.equals("") ? turn : (state.equals("Check") ? turn+" in check" : state);
         var label = selected<0 ? caption : PIECES[game.board[selected].abs()]+"  "+square(selected);
-        if (!flying && !state.equals("") && !state.equals("Check")) { label = "New game"; }
+        if (!flying && (state.equals("Draw") || state.equals("Stalemate"))) { label = "New game"; }
         if (!lastTitle.equals(title) || !lastLabel.equals(label)) {
             if (labels==null) {
                 labels = Graphics.createBufferedBitmap({:width=>256,:height=>100}).get() as BufferedBitmap;
@@ -306,6 +331,6 @@ class RooklightView extends WatchUi.View {
             dc.fillRoundedRectangle(65,190,336,86,18);
             for (var j=0; j<4; j++) { piece(dc,(5-j)*game.turn,4,107+j*84,246); }
         }
-        if (pose!=target || step<FLIGHT || (orbit && warm<17 && selected<0)) { WatchUi.requestUpdate(); }
+        if (pose!=target || step<FLIGHT || state.equals("Checkmate") || (orbit && warm<17 && selected<0)) { WatchUi.requestUpdate(); }
     }
 }

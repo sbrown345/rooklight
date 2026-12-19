@@ -8,6 +8,10 @@ The camera starts fixed. Press START to enable orbit. A move ending on files a t
 
 Press START again to return to the fixed centre view. UP selects a fixed high view and DOWN selects fixed perspective. The gold line shows orbit frames loading. During a move the app ignores taps and camera buttons. Knights jump higher than other pieces and the rook slides under the king during castling.
 
+## Checkmate
+
+After the last move lands, the camera circles toward the losing king. The gold ring marks the last piece moved. The board darkens, the king falls and the winner appears. Tap anywhere or press BACK during the shot to skip straight to the result. Tap New game to reset. Checks, draws and stalemates keep the usual board view.
+
 ## Build and replay
 
 With Bun, MonkeyJump and the Connect IQ SDK installed, run these commands in the checkout.
@@ -19,7 +23,7 @@ mj build . --release
 bun demo.ts
 ```
 
-If mj is not linked, set MJ to the absolute path of MonkeyJump's src/cli.ts and use `bun "$MJ"` for each mj command. The replay script reads MJ too. It records the Scandinavian Defence in all three views and plays a fourth game with orbit enabled. A fifth replay castles kingside. Open the animated PNGs in out/visuals. The script checks the selected square, camera angle halfway through each move, destination and final camera angle.
+If mj is not linked, set MJ to the absolute path of MonkeyJump's src/cli.ts and use `bun "$MJ"` for each mj command. The replay script reads MJ too. It records the Scandinavian Defence in all three views and plays a fourth game with orbit enabled. A fifth replay castles kingside. Two more games end in checkmate. Run `bun demo.ts scholar fool` to record just those games and check that both can restart. Open the animated PNGs in out/visuals. The script checks the selected square, camera angle halfway through each move, destination and final camera angle.
 
 ## Rebuild the artwork
 
@@ -32,3 +36,5 @@ python3 art/pack.py
 ```
 
 Cycles renders the empty board and twelve pieces from 17 horizontal orbit positions and two additional fixed views. The packer exports the projected corners and centres of every square and a back-to-front drawing order. The app uses those projections to draw highlights, place pieces and locate taps. Orbit frames share a fixed dial and colour palette. Five extra Cycles renders look up from below the board for the reflections. The floor atlas combines them with softened silhouettes and contact shadows. During flight the app separates the shadow and reflection, moving both with the height of the piece. These effects are confined to the board plane. A piece cannot cast a shadow onto its neighbour.
+
+The finale uses the final position from the game. The watch projects the occupied squares and sorts the pieces by depth as the camera turns. The king falls in a separate Blender sequence. The result artwork uses Georgia and Arial Bold from the macOS Supplemental fonts folder. After changing the finale, add `-- --finale-only` to the Blender command to reuse existing board renders in out, then rerun the packer.

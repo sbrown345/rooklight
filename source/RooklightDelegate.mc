@@ -26,6 +26,7 @@ class RooklightDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onBack() as Boolean {
+        if (view.skipFinale()) { return true; }
         if (view.selected < 0) { return false; }
         view.clearSelection();
         return true;

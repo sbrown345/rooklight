@@ -6,7 +6,16 @@ const lines: Record<string, string[]> = {
     high: opening, classic: opening, low: opening,
     orbit: ["a2a4","e7e5","g1f3","d7d5","f3e5","h7h5","b1c3","h5h4"],
     castle: ["e2e4","e7e5","g1f3","b8c6","f1c4","g8f6","e1g1"],
+    scholar: ["e2e4","e7e5","f1c4","b8c6","d1h5","g8f6","h5f7"],
+    fool: ["f2f3","e7e5","g2g4","d8h4"],
 };
+const mates = new Set(["scholar", "fool"]);
+const picked = process.argv.slice(2);
+const unknown = picked.filter((n) => !Object.hasOwn(lines,n));
+if (unknown.length) {
+    console.error("unknown replay "+unknown.join(", ")+"; choose from "+Object.keys(lines).join(", "));
+    process.exit(2);
+}
 const captureAt: Record<string, number> = { high: 2, classic: 2, low: 2, orbit: 4 };
 function square(s:string) {
     return (8-Number(s[1]))*8+s.charCodeAt(0)-97;
@@ -16,6 +25,7 @@ function tap(frame:number, sq:number) {
     return `tap ${Math.round(c[sq]!)} ${Math.round(c[64+sq]!)}`;
 }
 for (const [name, line] of Object.entries(lines)) {
+    if (picked.length && !picked.includes(name)) continue;
     const script = ["wait 3500ms", "expect view.pose == 8"];
     let pose = 8;
     let orbit = false;
@@ -31,7 +41,7 @@ for (const [name, line] of Object.entries(lines)) {
         const from=square(move), to=square(move.slice(2)), file=to%8;
         script.push(tap(pose,from),"wait 450ms","expect view.selected == "+from);
         if (i===captureAt[name]) script.push("shot out/visuals/"+name+"-capture.png");
-        script.push(tap(pose,to),"frames 7","expect view.step == 8");
+        script.push(tap(pose,to),"until view.step == 8 2s","expect view.step == 8");
         const departure = pose;
         if (orbit) {
             const aim = file<3 ? 0 : file>4 ? 16 : pose;
@@ -41,6 +51,11 @@ for (const [name, line] of Object.entries(lines)) {
             "expect view.lastTo == "+to, "expect view.step == 16", "expect view.pose == "+pose);
     }
     if (name==="castle") script.push("expect view.rookFrom == 63","expect view.rookTo == 61");
+    if (mates.has(name)) {
+        script.push('expect view.state == "Checkmate"', "until view.finale.frame == 72 6s", "expect view.finale.frame == 72", "wait 800ms", "shot out/visuals/"+name+"-result.png",
+            "tap 233 414", "wait 500ms", 'expect view.state == ""', "expect view.lastFrom == -1",
+            "expect view.lastTo == -1", 'expect view.caption == "Tap a piece"');
+    }
     script.push("wait 500ms","shot out/visuals/"+name+"-final.png","perf");
     const result=Bun.spawnSync([...(cli?["bun",cli]:["mj"]),"record","bin/release/Rooklight.prg","out/visuals/"+name+".png",script.join("; ")]);
     console.log(name,result.stdout.toString().split("\n")[0],result.stderr.toString());
