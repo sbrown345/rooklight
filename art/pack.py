@@ -71,9 +71,9 @@ def projected_shadow(silhouette, blur, opacity):
 
 
 def floor_atlas():
-    sheet=Image.new('RGBA',(12*64,7*88))
+    sheet=Image.new('RGBA',(12*64,4*88+3*64))
     silhouettes=Image.open('out/men18.png').convert('RGBA')
-    for band,j in enumerate([0,4,8,12,16]):
+    for band,j in enumerate([0,8,16]):
         a=math.radians(73-35*j/16)
         mirror=Image.open('out/mirror%d.png'%j).convert('RGBA')
         for i in range(12):
@@ -90,9 +90,11 @@ def floor_atlas():
                 opacity.paste(opacity.crop((0,y,64,y+1)).point(lambda v:v*strength),(0,y))
             tile.putalpha(opacity)
             silhouette=silhouettes.crop(crop).getchannel('A').resize((60,80),Image.Resampling.LANCZOS)
-            if j==12:
-                sheet.alpha_composite(projected_shadow(silhouette,3,.31),(64*i,5*88))
-                sheet.alpha_composite(tile,(64*i,6*88))
+            if band==1:
+                sheet.alpha_composite(projected_shadow(silhouette,3,.31),(64*i,3*88))
+            glint=tile.crop((0,16,64,80)).filter(ImageFilter.GaussianBlur(1))
+            glint.putalpha(glint.getchannel('A').point(lambda v:v*.78))
+            sheet.alpha_composite(glint,(64*i,4*88+band*64))
             radius=13 if i%6==0 else 16
             depth=round(radius*math.sin(a))
             foot=Image.new('RGBA',(64,88))
@@ -104,6 +106,8 @@ def floor_atlas():
 
 floor_atlas()
 xml.append('    <bitmap id="Floor" filename="Floor.png" automaticPalette="false" packingFormat="png"/>')
+from lobby import pack_menu
+pack_menu(dst,xml)
 from finish import pack
 pack(dst,xml)
 (dst/'drawables.xml').write_text('\n'.join(xml+['</drawables>','']))

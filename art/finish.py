@@ -49,7 +49,7 @@ def result(winner):
 
 def sweep(direction):
     rows=SWEEP_INTERVALS+1
-    atlas=Image.new('RGBA',(12*72,rows*112))
+    atlas=Image.new('RGBA',(12*32,rows*48))
     for j in range(rows):
         row=Image.open('out/sweep%d.png'%(j*direction)).convert('RGBA')
         progress=j/SWEEP_INTERVALS
@@ -64,8 +64,8 @@ def sweep(direction):
             tile.alpha_composite(lit_piece(piece,i//6),(-9,84-round(60+.45*60*math.cos(angle))))
             if j and i%6!=5:
                 tile=tile.filter(ImageFilter.GaussianBlur(progress**2*1.53))
-            atlas.alpha_composite(tile,(i*72,j*112))
-    return atlas.resize((12*36,rows*56),LANCZOS)
+            atlas.paste(tile.crop((0,3,72,111)).resize((32,48),LANCZOS),(i*32,j*48))
+    return atlas
 
 
 def lit_piece(frame, side):
@@ -77,7 +77,7 @@ def lit_piece(frame, side):
 
 
 def portrait(side):
-    atlas=Image.new('RGBA',(72*(SWEEP_INTERVALS+1),112))
+    atlas=Image.new('RGBA',(72*5,112*math.ceil((SWEEP_INTERVALS+1)/5)))
     for j in range(SWEEP_INTERVALS+1):
         frame=Image.open('out/king%d_%d.png'%(side,j)).convert('RGBA')
         tile=Image.new('RGBA',frame.size)
@@ -86,7 +86,7 @@ def portrait(side):
         ImageDraw.Draw(tile).ellipse((22,168-ry,122,168+ry),(3,8,10,210))
         tile=tile.filter(ImageFilter.GaussianBlur(4))
         tile.alpha_composite(lit_piece(frame,side))
-        atlas.paste(tile.resize((72,112),LANCZOS),(j*72,0))
+        atlas.paste(tile.resize((72,112),LANCZOS),(j%5*72,j//5*112))
     return atlas
 
 
@@ -99,7 +99,7 @@ def topple(side):
         ImageDraw.Draw(tile).ellipse((56+reach*100,284,244+reach*322,390),fill=(5,5,10,190))
         tile=tile.filter(ImageFilter.GaussianBlur(13))
         tile.alpha_composite(lit_piece(frame,side))
-        frames.append(tile.resize((190,135),LANCZOS))
+        frames.append(tile.resize((171,122),LANCZOS))
     return frames
 
 
@@ -111,7 +111,7 @@ def pack_falls(assets):
         alpha=ImageChops.lighter(*(im.getchannel('A') for im in pair))
         left,top,right,base=alpha.getbbox()
         w,h=right-left,base-top
-        if x+w>900:
+        if x+w>868:
             x,y=0,bottom
         boxes.append([x,y,w,h,left,top])
         bottom=max(bottom,y+h)

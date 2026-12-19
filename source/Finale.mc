@@ -53,19 +53,19 @@ class Finale {
         fall = WatchUi.loadResource(game.turn>0 ? Rez.Drawables.Fall0 : Rez.Drawables.Fall1) as BitmapResource;
         restart = WatchUi.loadResource(Rez.Drawables.Restart) as BitmapResource;
         result = WatchUi.loadResource(game.turn>0 ? Rez.Drawables.Win0 : Rez.Drawables.Win1) as BitmapResource;
-        slice = {:bitmapX=>0, :bitmapY=>0, :bitmapWidth=>36, :bitmapHeight=>56,
+        slice = {:bitmapX=>0, :bitmapY=>0, :bitmapWidth=>32, :bitmapHeight=>48,
                  :transform=>xf, :filterMode=>Graphics.FILTER_MODE_BILINEAR};
     }
 
     function actor(dc as Dc, n as Number, x as Number, y as Number, scale as Float, band as Number) as Void {
-        var u = (n>0 ? n-1 : 5-n)*36;
-        var v = band*56;
+        var u = (n>0 ? n-1 : 5-n)*32;
+        var v = band*48;
         slice[:bitmapX] = u;
         slice[:bitmapY] = v;
         matrix[0] = scale;
-        matrix[2] = x-(18+u)*scale;
+        matrix[2] = x-(16+u)*scale;
         matrix[4] = scale;
-        matrix[5] = y-(42+v)*scale;
+        matrix[5] = y-(36+v)*scale;
         xf.setMatrix(matrix);
         dc.drawBitmap2(0,0,pieces as BufferedBitmap,slice);
     }
@@ -119,7 +119,7 @@ class Finale {
             var x = xs[sq];
             var y = ys[sq];
             if (x>=-74 && x<540 && y>=-56 && y<640) {
-                actor(dc,board[sq],x,y,px/30,band);
+                actor(dc,board[sq],x,y,px*0.0375,band);
             }
         }
         var size = shade.getWidth();
@@ -133,8 +133,10 @@ class Finale {
         }
         if (frame<SWEEP_END) {
             var scale = px/60;
-            xf.setMatrix([scale,0.0,kx-(band*72+36)*scale,0.0,scale,ky-84*scale]);
-            dc.drawBitmap2(0,0,portrait,{:bitmapX=>band*72,:bitmapY=>0,
+            var u = band%5*72;
+            var v = band/5*112;
+            xf.setMatrix([scale,0.0,kx-(u+36)*scale,0.0,scale,ky-(v+84)*scale]);
+            dc.drawBitmap2(0,0,portrait,{:bitmapX=>u,:bitmapY=>v,
                 :bitmapWidth=>72,:bitmapHeight=>112,:transform=>xf,:filterMode=>Graphics.FILTER_MODE_BILINEAR});
         }
     }
@@ -158,8 +160,10 @@ class Finale {
         slice[:bitmapY]=rect[1];
         slice[:bitmapWidth]=rect[2];
         slice[:bitmapHeight]=rect[3];
-        xf.setMatrix([1.6,0.0,kx-72.0+(rect[4]-rect[0])*1.6,
-                      0.0,1.6,ky-166.0+(rect[5]-rect[1])*1.6]);
+        var sx = 304.0/171;
+        var sy = 216.0/122;
+        xf.setMatrix([sx,0.0,kx-72.0+(rect[4]-rect[0])*sx,
+                      0.0,sy,ky-166.0+(rect[5]-rect[1])*sy]);
         dc.drawBitmap2(0,0,fall,slice);
     }
 

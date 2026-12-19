@@ -9,6 +9,8 @@ const checkpoints = [["SWEEP_END", "sweep"], ["IMPACT", "impact"], ["CURTAIN", "
 });
 const opening = ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3"];
 const lines: Record<string, string[]> = {
+    promotion: ["a2a4","h7h5","a4a5","h5h4","a5a6","h4h3","a6b7","h3g2","b7a8"],
+    queen: ["e2e4","e7e5","d1h5","b8c6","h5e5","c6e5"],
     high: opening, classic: opening, low: opening,
     orbit: ["a2a4","e7e5","g1f3","d7d5","f3e5","h7h5","b1c3","h5h4"],
     castle: ["e2e4","e7e5","g1f3","b8c6","f1c4","g8f6","e1g1"],
@@ -32,7 +34,7 @@ function tap(frame:number, sq:number) {
 }
 for (const [name, line] of Object.entries(lines)) {
     if (picked.length && !picked.includes(name)) continue;
-    const script = ["wait 3500ms", "expect view.pose == 8"];
+    const script = ["wait 900ms", "tap 233 384", "wait 1500ms", "expect view.solo == false", "expect view.pose == 8"];
     let pose = 8;
     let orbit = false;
     function press(key:string, next:number) {
@@ -47,15 +49,20 @@ for (const [name, line] of Object.entries(lines)) {
         const from=square(move), to=square(move.slice(2)), file=to%8;
         script.push(tap(pose,from),"wait 450ms","expect view.selected == "+from);
         if (i===captureAt[name]) script.push("shot out/visuals/"+name+"-capture.png");
-        script.push(tap(pose,to),"until view.step == 8 2s","expect view.step == 8");
+        script.push(tap(pose,to));
+        if (name==="promotion" && i===line.length-1) {
+            script.push("wait 600ms", "expect view.pending == 0", "shot out/visuals/picker.png", "tap 107 233");
+        }
+        script.push("until view.step == 8 3s","expect view.step == 8");
         const departure = pose;
         if (orbit) {
             const aim = file<3 ? 0 : file>4 ? 16 : pose;
             pose += Math.max(-8, Math.min(8, aim-pose));
         }
-        script.push("expect view.pose == "+(departure+pose)/2, "wait 900ms",
+        script.push("expect view.pose == "+(departure+pose)/2, "until view.step == 16 4s", "wait 320ms",
             "expect view.lastTo == "+to, "expect view.step == 16", "expect view.pose == "+pose);
     }
+    if (name==="promotion") script.push("expect view.game.board[0] == 5");
     if (name==="castle") script.push("expect view.rookFrom == 63","expect view.rookTo == 61");
     if (mates.has(name)) {
         script.push('expect view.state == "Checkmate"');

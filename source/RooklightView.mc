@@ -1,14 +1,26 @@
+import Toybox.Application;
+import Toybox.System;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
 const FILES = ["a","b","c","d","e","f","g","h"];
 const PIECES = ["","Pawn","Knight","Bishop","Rook","Queen","King"];
+const BOARD = 0;
+const WELCOME = 1;
+const PAUSED = 2;
+const SLOT = "match-1";
 const FLIGHT = 16;
 const EASE = [0,1,4,9,16,23,32,41,50,59,68,77,84,91,96,99,100];
 const EDGES = [0,2,20,18,0];
 
 class RooklightView extends WatchUi.View {
+    var page as Number = WELCOME;
+    var solo as Boolean = false;
+    var bot as Bot?;
+    var thinking as BufferedBitmap?;
+    var undo as Array<Application.Storage.ValueType>?;
+    var spotlight as Spotlight?;
     var finale as Finale?;
     var game as Chess = new Chess();
     var selected as Number = -1;
@@ -48,8 +60,105 @@ class RooklightView extends WatchUi.View {
         centers = CENTERS[pose] as Array<Number>;
     }
 
+    function snapshot() as Array<Application.Storage.ValueType> {
+        return [game.board.slice(0,null),game.turn,game.castle,game.ep,game.half,
+                game.hist.slice(0,null),lastFrom,lastTo,caption,state,solo];
+    }
+
+    function restore(data as Array<Application.Storage.ValueType>) as Void {
+        game.board = data[0] as Array<Number>;
+        game.turn = data[1] as Number;
+        game.castle = data[2] as Number;
+        game.ep = data[3] as Number;
+        game.half = data[4] as Number;
+        game.hist = data[5] as Array<String>;
+        lastFrom = data[6] as Number;
+        lastTo = data[7] as Number;
+        caption = data[8] as String;
+        state = data[9] as String;
+        solo = data[10] as Boolean;
+        bot = null;
+        thinking = null;
+        undo = null;
+        page = PAUSED;
+    }
+
+    function over() as Boolean {
+        return !state.equals("") && !state.equals("Check");
+    }
+
+    function save() as Void {
+        if (lastTo<0 || over()) {
+            Application.Storage.deleteValue(SLOT);
+        } else {
+            Application.Storage.setValue(SLOT,[snapshot(),undo]);
+        }
+    }
+
+    function start(single as Boolean) as Void {
+        solo = single;
+        page = BOARD;
+        game = new Chess();
+        undo = null;
+        bot = null;
+        thinking = null;
+        finale = null;
+        state = "";
+        lastFrom = -1;
+        lastTo = -1;
+        caption = "Tap a piece";
+        clearSelection();
+        save();
+    }
+
+    function resume() as Void {
+        page = BOARD;
+        if (solo && game.turn<0 && bot==null) {
+            bot = new Bot(game,System.getTimer());
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function menuTap(x as Number, y as Number) as Void {
+        if (x<111 || x>355) { return; }
+        if (page==WELCOME) {
+            if (y>=289 && y<=347) { start(true); }
+            if (y>=355 && y<=413) { start(false); }
+        } else if (y>=355 && y<=413) {
+            page = WELCOME;
+            WatchUi.requestUpdate();
+        } else if (y>=289 && y<=347) {
+            var previous = undo;
+            if (previous!=null) {
+                restore(previous);
+                save();
+            }
+            resume();
+        } else if (undo!=null && y>=223 && y<=281) {
+            resume();
+        }
+    }
+
+    function back() as Boolean {
+        if (page==PAUSED) { return false; }
+        if (page==WELCOME) {
+            if (lastTo<0 || over()) { return false; }
+            page = PAUSED;
+        } else if (skipFinale()) {
+            return true;
+        } else if (step<FLIGHT) {
+            return true;
+        } else if (selected>=0) {
+            clearSelection();
+        } else {
+            page = over() ? WELCOME : PAUSED;
+        }
+        WatchUi.requestUpdate();
+        return true;
+    }
+
     function camera(frame as Number, follow as Boolean) as Void {
-        if (step<FLIGHT || skipFinale() || finale!=null) { return; }
+        if (page!=BOARD || step<FLIGHT || skipFinale() || finale!=null || pending>=0 || bot!=null) { return; }
         orbit = follow;
         target = frame;
         caption = follow ? "Orbit" : "Fixed";
@@ -82,6 +191,12 @@ class RooklightView extends WatchUi.View {
     }
 
     function skipFinale() as Boolean {
+        var closeup = spotlight;
+        if (closeup!=null) {
+            closeup.frame = closeup.duration-1;
+            WatchUi.requestUpdate();
+            return true;
+        }
         var shot = finale;
         if (shot==null || shot.frame>=CURTAIN) { return false; }
         shot.frame = CURTAIN;
@@ -90,25 +205,19 @@ class RooklightView extends WatchUi.View {
     }
 
     function tap(x as Number, y as Number) as Void {
-        if (step < FLIGHT || pose != target || skipFinale()) { return; }
+        if (page!=BOARD) { menuTap(x,y); return; }
+        if (skipFinale() || step<FLIGHT || pose!=target || bot!=null) { return; }
         if (pending >= 0) {
             if (y>=190 && y<276 && x>=65 && x<401) {
                 moveTo(pending,5-(x-65)/84);
             }
             return;
         }
-        if (!state.equals("") && !state.equals("Check")) {
-            if (y>380) {
-                finale = null;
-                game = new Chess();
-                state = "";
-                lastFrom = -1;
-                lastTo = -1;
-                caption = "Tap a piece";
-                clearSelection();
-            }
+        if (over()) {
+            if (y>380) { start(solo); }
             return;
         }
+        if (y>406 && selected<0) { back(); return; }
         var i = squareAt(x,y);
         if (i>=0) {
             if (legal.indexOf(i)>=0) {
@@ -134,6 +243,7 @@ class RooklightView extends WatchUi.View {
         mover = game.board[selected];
         var capture = game.board[i]!=0 || (mover.abs()==1 && selected%8!=i%8);
         inFlight = game.board.slice(0,null);
+        if (!solo || game.turn>0) { undo = snapshot(); }
         if (!game.play(selected,i,promote)) { return; }
         inFlight[selected] = 0;
         rookFrom = -1;
@@ -151,6 +261,13 @@ class RooklightView extends WatchUi.View {
         lastTo = i;
         caption = square(selected)+(capture ? "  x  " : "  -  ")+square(i);
         state = game.status();
+        var promoting = mover.abs()==1 && (i<8 || i>=56);
+        var queenTaken = inFlight[i].abs()==5;
+        if (!state.equals("Checkmate") && (promoting || queenTaken || (capture && mover.abs()==5))) {
+            spotlight = new Spotlight(promoting,queenTaken,PIECES[promote]);
+        }
+        save();
+        if (solo && game.turn<0 && !over()) { bot = new Bot(game,System.getTimer()); }
         step = 0;
         clearSelection();
     }
@@ -190,12 +307,16 @@ class RooklightView extends WatchUi.View {
 
     function floorEffect(dc as Dc, n as Number, x as Number, y as Number, lift as Number) as Void {
         var u = (n>0 ? n-1 : 5-n)*64;
-        var v = (pose==17 ? 0 : pose==18 ? 4 : 2)*88;
+        var band = pose==17 ? 0 : pose==18 ? 2 : 1;
+        var v = band*88;
         floorSlice[:bitmapX] = u;
         if (lift>2) {
-            floorSlice[:bitmapY] = 528;
-            dc.drawBitmap2(x-30-u,y-32-528+lift,floorMap as BufferedBitmap,floorSlice);
-            v = 440;
+            var mirror = 352+band*64;
+            floorSlice[:bitmapY] = mirror;
+            floorSlice[:bitmapHeight] = 64;
+            dc.drawBitmap2(x-30-u,y-16-mirror+lift,floorMap as BufferedBitmap,floorSlice);
+            floorSlice[:bitmapHeight] = 88;
+            v = 264;
             x += lift/2;
             y -= lift/3;
         }
@@ -218,23 +339,37 @@ class RooklightView extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
+        if (page!=BOARD) {
+            var image = page==WELCOME ? Rez.Drawables.Welcome :
+                (undo==null ? Rez.Drawables.Resume : Rez.Drawables.Pause);
+            dc.drawBitmap(0,0,WatchUi.loadResource(image) as BitmapResource);
+            return;
+        }
         if (step==FLIGHT && state.equals("Checkmate")) {
             if (finale==null) {
                 sheets = new [19];
                 boards = new [19];
-                floorMap = null;
-                base = null;
-                men = null;
-                dial = null;
-                loaded = -1;
+                sheets[pose] = men;
+                boards[pose] = base;
                 warm = 0;
                 finale = new Finale(game,lastTo,pose,centers);
             }
             (finale as Finale).draw(dc,game.board);
             return;
         }
+        var opponent = bot;
+        if (opponent!=null && step==FLIGHT && opponent.advance()) {
+            bot = null;
+            thinking = null;
+            if (opponent.from>=0) {
+                selected = opponent.from;
+                moveTo(opponent.to,opponent.promotion);
+            }
+        }
+        var shot = spotlight;
         if (step<FLIGHT) {
-            step++;
+            step = shot==null ? step+1 : shot.advance();
+            if (step==FLIGHT) { spotlight = null; shot = null; }
             pose = departure+(target-departure)*(EASE[step]+6)/100;
         } else { pose = target; }
         if (loaded!=pose) {
@@ -248,6 +383,30 @@ class RooklightView extends WatchUi.View {
             loadPose(dc,warm);
             warm++;
         }
+        if (bot!=null && step==FLIGHT) {
+            if (thinking==null) {
+                var still = Graphics.createBufferedBitmap({:width=>466,:height=>466,:colorDepth=>16}).get() as BufferedBitmap;
+                drawBoard(still.getDc(),null);
+                thinking = still;
+            }
+            dc.drawBitmap(0,0,thinking as BufferedBitmap);
+            dc.setColor(0x345353,Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(183,80,100,3);
+            dc.setColor(0xffd683,Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(183,80,(bot as Bot).percent(),3);
+        } else if (shot==null) {
+            drawBoard(dc,null);
+        } else {
+            if (shot.pose!=pose || shot.frame==shot.impact) {
+                shot.pose = pose;
+                drawBoard(shot.image.getDc(),shot);
+            }
+            shot.show(dc,self,centers[lastTo],centers[64+lastTo]);
+        }
+        if (bot!=null || pose!=target || step<FLIGHT || state.equals("Checkmate") || (orbit && warm<17 && selected<0)) { WatchUi.requestUpdate(); }
+    }
+
+    function drawBoard(dc as Dc, shot as Spotlight?) as Void {
         if (pose<=16) {
             if (dial==null) { dial = WatchUi.loadResource(Rez.Drawables.Dial) as BitmapResource; }
             dc.drawBitmap(0,0,dial as BitmapResource);
@@ -265,7 +424,8 @@ class RooklightView extends WatchUi.View {
         var bottom = corners[145]>corners[161] ? corners[145] : corners[161];
         dc.setClip(0,top,466,bottom-top);
         var flying = step<FLIGHT;
-        var visible = flying ? inFlight : game.board;
+        var visible = flying && (shot==null || shot.frame<shot.impact) ? inFlight : game.board;
+        if (shot!=null) { flying = false; }
         var a = EASE[step];
         var mx = flying ? centers[lastFrom]+(centers[lastTo]-centers[lastFrom])*a/100 : 0;
         var my = flying ? centers[64+lastFrom]+(centers[64+lastTo]-centers[64+lastFrom])*a/100 : 0;
@@ -288,6 +448,7 @@ class RooklightView extends WatchUi.View {
         }
         if (castling) { piece(dc,game.board[rookTo],rookTo/8,rx,ry); }
         if (flying) { piece(dc,mover,lastTo/8,mx,my-lift); }
+        if (shot!=null) { return; }
         for (var k=0; k<legal.size(); k++) {
             var sq = legal[k];
             if (game.board[sq]!=0) {
@@ -301,6 +462,10 @@ class RooklightView extends WatchUi.View {
         }
         var turn = (flying ? -game.turn : game.turn)>0 ? "White" : "Black";
         var title = flying || state.equals("") ? turn : (state.equals("Check") ? turn+" in check" : state);
+        if (solo && !over()) {
+            title = turn.equals("White") ? (state.equals("Check") && !flying ? "In check" : "Your move") :
+                (flying ? "Watch" : "Thinking");
+        }
         var label = selected<0 ? caption : PIECES[game.board[selected].abs()]+"  "+square(selected);
         if (!flying && (state.equals("Draw") || state.equals("Stalemate"))) { label = "New game"; }
         if (!lastTitle.equals(title) || !lastLabel.equals(label)) {
@@ -331,6 +496,5 @@ class RooklightView extends WatchUi.View {
             dc.fillRoundedRectangle(65,190,336,86,18);
             for (var j=0; j<4; j++) { piece(dc,(5-j)*game.turn,4,107+j*84,246); }
         }
-        if (pose!=target || step<FLIGHT || state.equals("Checkmate") || (orbit && warm<17 && selected<0)) { WatchUi.requestUpdate(); }
     }
 }

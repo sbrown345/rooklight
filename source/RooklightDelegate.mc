@@ -11,7 +11,9 @@ class RooklightDelegate extends WatchUi.BehaviorDelegate {
 
     function onKey(e as KeyEvent) as Boolean {
         if (e.getKey()!=WatchUi.KEY_ENTER) { return false; }
-        view.camera(8,!view.orbit);
+        if (view.page==WELCOME) { view.start(true); }
+        else if (view.page==PAUSED) { view.resume(); }
+        else { view.camera(8,!view.orbit); }
         return true;
     }
 
@@ -26,10 +28,7 @@ class RooklightDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onBack() as Boolean {
-        if (view.skipFinale()) { return true; }
-        if (view.selected < 0) { return false; }
-        view.clearSelection();
-        return true;
+        return view.back();
     }
 
     function onTap(e as ClickEvent) as Boolean {

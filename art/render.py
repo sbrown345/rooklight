@@ -133,6 +133,10 @@ def render(name,w,h):
     b.ops.render.render(write_still=True)
 import sys
 sys.path.insert(0,os.path.dirname(__file__))
+from gallery import cover
+cover(s,cam,groups,aim,render)
+if '--cover-only' in sys.argv:
+    sys.exit(0)
 from finale import bake
 bake(s,cam,board,groups,aim,render)
 if '--finale-only' in sys.argv:
