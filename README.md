@@ -36,6 +36,19 @@ Captures by or of a queen zoom in on the exchange. Promotions play in slow motio
 
 After the last move lands, the camera circles toward the losing king. The gold ring marks the last piece moved. The board darkens, the king falls and the winner appears. Tap anywhere or press BACK during the shot to skip straight to the result. Tap New game to reset or return to table selection after an ANT game. Checks, draws and stalemates keep the usual board view.
 
+<p align="center">
+  <a href="assets/queen.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/queen.png">
+    <img src="assets/queen-preview.png" width="39%" alt="A queen takes a pawn and a knight takes the queen.">
+  </picture></a>
+  <a href="assets/orbit.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/orbit.png">
+    <img src="assets/orbit-preview.png" width="39%" alt="The camera circles the board and closes in on the losing king.">
+  </picture></a>
+</p>
+
+[Queen exchange](assets/queen.mp4) · [White wins](assets/orbit.mp4) · [Black wins](assets/black-wins.mp4) · MP4 recordings from [monkeyjump](https://github.com/sbrown345/monkeyjump).
+
 ## Build and replay
 
 With Bun, MonkeyJump and the Connect IQ SDK installed, run these commands in the checkout.
