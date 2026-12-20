@@ -1,14 +1,28 @@
 # Rooklight
 
-Play chess offline on a Garmin fenix 9 Pro 51 mm. Tap **Play solo** or press START to play White against the watch. Choose **Two players** to share the board. White plays from the bottom.
+Play chess offline on a Garmin fenix 9 Pro 51 mm. Tap **Play solo** or press START to play White against the watch. Choose **Two players** and then **Same watch** to share a board, or play on two watches over ANT. White plays from the bottom.
 
 The watch considers legal replies in small batches. The gold bar under Thinking shows its progress. It looks for immediate mates, material gains and threats, and varies its choice among close moves. It can miss longer combinations.
+
+## Connect two watches over ANT
+
+[![White chooses a queen move while Black waits on the second watch](assets/rooklight-ant.png)](assets/rooklight-ant.mp4)
+
+[Watch two simulated watches connect and play through Scholar’s mate (42-second MP4)](assets/rooklight-ant.mp4)
+
+1. Open **Two players** on both watches.
+2. Use **−** and **+** to choose the same table number on both. Pick a different number for each nearby game.
+3. Tap **Host as White** on one watch and **Join as Black** on the other. White moves first.
+
+Each watch accepts moves only for its own colour. Both show the last move and whose turn it is. The table number is public. Anyone nearby with Rooklight can try to join an open table.
+
+To cancel or leave, press BACK with no piece selected. If the connection drops, go back to the table screen on both watches and start a new match. ANT games have no undo or saved position. Your previous solo or same-watch game stays saved.
 
 ## Playing a game
 
 Tap near a piece to select it. When multiple movable pieces sit close together, the board zooms in 2.5× with gold frames around movable pieces so each square is easy to tap. Once a piece is selected, the view automatically frames its legal destinations up close when they fit on screen, or shows the full board and zooms in if you tap a crowded area of moves. Empty destinations show labelled gold badges and captures show bold red outlines. Tap **Full board** to zoom back out while keeping a piece selected, or tap the selected piece or press BACK to cancel. You can also step through zoomed pieces or legal destinations with UP and DOWN and confirm with START. To castle, move the king two squares. For promotion, tap the queen, rook, bishop or knight in the picker. Threefold repetition and the 50-move rule trigger automatic draws.
 
-Press BACK with no piece selected to pause. The pause menu lets you resume, undo one turn or start a new game. In solo play, undo takes back your last move and the watch’s reply. Press BACK again on the pause menu to exit. The watch saves one unfinished game after each move, including the undo position. Reopen Rooklight and tap Resume to continue. Choosing a new mode replaces the previous game.
+In solo and same-watch games, press BACK with no piece selected to pause. The pause menu lets you resume, undo one turn or start a new game. In solo play, undo takes back your last move and the watch’s reply. Press BACK again on the pause menu to exit. The watch saves one unfinished game after each move, including the undo position. Reopen Rooklight and tap Resume to continue. Starting another solo or same-watch game replaces the previous save.
 
 The camera starts fixed. Press START to enable orbit. A move ending on files a through c turns the view toward the queenside. Files f through h turn it toward the kingside. Each move turns at most 12 degrees, stopping at 12 degrees either side of centre. The camera holds its heading on d and e. Its height and distance stay constant, and it stays at the new angle after landing.
 
@@ -20,7 +34,7 @@ Captures by or of a queen zoom in on the exchange. Promotions play in slow motio
 
 ## Checkmate
 
-After the last move lands, the camera circles toward the losing king. The gold ring marks the last piece moved. The board darkens, the king falls and the winner appears. Tap anywhere or press BACK during the shot to skip straight to the result. Tap New game to reset. Checks, draws and stalemates keep the usual board view.
+After the last move lands, the camera circles toward the losing king. The gold ring marks the last piece moved. The board darkens, the king falls and the winner appears. Tap anywhere or press BACK during the shot to skip straight to the result. Tap New game to reset or return to table selection after an ANT game. Checks, draws and stalemates keep the usual board view.
 
 ## Build and replay
 
@@ -32,9 +46,12 @@ mj test .
 mj build . --release
 bun demo.ts
 bun solo.ts
+bun ant.ts
 ```
 
-If mj is not linked, set MJ to the absolute path of MonkeyJump’s src/cli.ts and use `bun "$MJ"` for each mj command. Both Bun scripts read MJ.
+If mj is not linked, set MJ to the absolute path of MonkeyJump’s src/cli.ts and use `bun "$MJ"` for each mj command. The Bun scripts read MJ.
+
+`bun ant.ts` runs two release builds in Monkeyjump. It tests table selection, turns, disconnects, a saved local game and Scholar’s mate on both watches. With FFmpeg on PATH, `bun ant.ts --record` also saves both screens to `out/visuals/ant.mp4`. The radio in these tests is simulated.
 
 `bun demo.ts` records nine two-player replays. Use `bun demo.ts queen promotion scholar fool` for the close-ups and both checkmate endings. The replays check the selected square, camera angle, destination and special move results. Open the animated PNGs in out/visuals.
 

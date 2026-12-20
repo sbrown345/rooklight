@@ -38,7 +38,7 @@ await play("resume",[
     ...opening,"wait 200ms","relaunch","expect view.page == 2","expect view.game.turn == -1",
     "tap 233 252",...reply,"relaunch","expect view.page == 2","tap 233 318","wait 1600ms",
     "expect view.lastTo == -1","expect view.game.board[52] == 1","expect view.game.turn == 1",
-    "press back","wait 300ms","tap 233 384","wait 300ms","tap 233 384","wait 1500ms","expect view.solo == false"
+    "press back","wait 300ms","tap 233 384","wait 300ms","tap 233 384","wait 400ms","tap 233 131","wait 1500ms","expect view.page == 0","expect view.solo == false"
 ]);
 const cases: [string,string,string[]][] = [
     ["knight-mate",position("8/8/8/7p/7P/Kbk5/1p6/8"),["expect view.game.board[57] == -2",'expect view.state == "Checkmate"']],

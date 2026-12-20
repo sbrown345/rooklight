@@ -82,7 +82,7 @@ function clampZoom(c:number[], bx:number, by:number) {
 }
 for (const [name, line] of Object.entries(lines)) {
     if (picked.length && !picked.includes(name)) continue;
-    const script = ["wait 900ms", "tap 233 384", "wait 1500ms", "expect view.solo == false", "expect view.pose == 8"];
+    const script = ["wait 900ms", "tap 233 384", "wait 400ms", "tap 233 131", "wait 1500ms", "expect view.page == 0", "expect view.solo == false", "expect view.pose == 8"];
     let pose = 8;
     let orbit = false;
     const board = initBoard();

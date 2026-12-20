@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Ant;
 import Toybox.System;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -10,6 +11,9 @@ const PIECES = ["","Pawn","Knight","Bishop","Rook","Queen","King"];
 const BOARD = 0;
 const WELCOME = 1;
 const PAUSED = 2;
+const SETUP = 3;
+const WAITING = 4;
+const DISCONNECTED = 5;
 const SLOT = "match-1";
 const FLIGHT = 16;
 const EASE = [0,1,4,9,16,23,32,41,50,59,68,77,84,91,96,99,100];
@@ -22,6 +26,8 @@ const ZOOM_SNAP_SQ = 2916;
 
 class RooklightView extends WatchUi.View {
     var page as Number = WELCOME;
+    var table as Number = 1;
+    var link as ChessChannel?;
     var solo as Boolean = false;
     var bot as Bot?;
     var thinking as BufferedBitmap?;
@@ -77,6 +83,14 @@ class RooklightView extends WatchUi.View {
         centers = CENTERS[pose] as Array<Number>;
     }
 
+    function loadSaved() as Void {
+        var saved = Application.Storage.getValue(SLOT);
+        if (saved instanceof Array && saved.size()==2) {
+            restore(saved[0] as Array<Application.Storage.ValueType>);
+            undo = saved[1] as Array<Application.Storage.ValueType>?;
+        }
+    }
+
     function snapshot() as Array<Application.Storage.ValueType> {
         return [game.board.slice(0,null),game.turn,game.castle,game.ep,game.half,
                 game.hist.slice(0,null),lastFrom,lastTo,caption,state,solo];
@@ -107,6 +121,7 @@ class RooklightView extends WatchUi.View {
     }
 
     function save() as Void {
+        if (link!=null) { return; }
         if (lastTo<0 || over()) {
             Application.Storage.deleteValue(SLOT);
         } else {
@@ -139,11 +154,82 @@ class RooklightView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    function pair(side as Number) as Void {
+        try {
+            var radio = new ChessChannel(self,side,table);
+            if (radio.connect()) {
+                link = radio;
+                page = WAITING;
+            } else {
+                page = DISCONNECTED;
+            }
+        } catch (e instanceof Ant.UnableToAcquireChannelException) {
+            page = DISCONNECTED;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function stopRadio() as Void {
+        var radio = link;
+        if (radio!=null) { radio.stop(); }
+    }
+
+    function onHide() as Void {
+        if (link!=null) {
+            stopRadio();
+            disconnected();
+        }
+    }
+
+    function disconnected() as Void {
+        if (page==BOARD && over()) { return; }
+        page = DISCONNECTED;
+        WatchUi.requestUpdate();
+    }
+
+    function leaveTable() as Void {
+        stopRadio();
+        if (link!=null) {
+            link = null;
+            step = FLIGHT;
+            spotlight = null;
+            finale = null;
+            clearSelection();
+            lastFrom = -1;
+            lastTo = -1;
+            undo = null;
+            state = "";
+            loadSaved();
+        }
+        page = SETUP;
+        WatchUi.requestUpdate();
+    }
+
+    function setupTap(x as Number, y as Number) as Void {
+        if (y>=208 && y<=268) {
+            if (x>=80 && x<=150) { table = table==1 ? 9 : table-1; }
+            if (x>=316 && x<=386) { table = table%9+1; }
+            WatchUi.requestUpdate();
+        } else if (x>=93 && x<=373) {
+            if (y>=102 && y<=160) { start(false); }
+            if (y>=278 && y<=336) { pair(1); }
+            if (y>=347 && y<=405) { pair(-1); }
+        }
+    }
+
     function menuTap(x as Number, y as Number) as Void {
+        if (page==SETUP) { setupTap(x,y); return; }
         if (x<111 || x>355) { return; }
+        if (page==WAITING || page==DISCONNECTED) {
+            if (y>=367 && y<=423) { leaveTable(); }
+            return;
+        }
         if (page==WELCOME) {
             if (y>=289 && y<=347) { start(true); }
-            if (y>=355 && y<=413) { start(false); }
+            if (y>=355 && y<=413) {
+                page = SETUP;
+                WatchUi.requestUpdate();
+            }
         } else if (y>=355 && y<=413) {
             page = WELCOME;
             WatchUi.requestUpdate();
@@ -161,10 +247,19 @@ class RooklightView extends WatchUi.View {
 
     function back() as Boolean {
         if (page==PAUSED) { return false; }
+        if (page==WAITING || page==DISCONNECTED) { leaveTable(); return true; }
+        if (page==SETUP) {
+            page = WELCOME;
+            WatchUi.requestUpdate();
+            return true;
+        }
         if (page==WELCOME) {
             if (lastTo<0 || over()) { return false; }
             page = PAUSED;
         } else if (skipFinale()) {
+            return true;
+        } else if (link!=null && !inPicker()) {
+            leaveTable();
             return true;
         } else if (step<FLIGHT) {
             return true;
@@ -309,8 +404,14 @@ class RooklightView extends WatchUi.View {
         }
     }
 
+    function canPlay() as Boolean {
+        var radio = link;
+        return page==BOARD && step==FLIGHT && pose==target && bot==null && !over() &&
+            (radio==null || (radio.phase==LINKED && radio.side==game.turn));
+    }
+
     function stepCursor(dir as Number) as Void {
-        if (page!=BOARD || step<FLIGHT || pose!=target || bot!=null || pending>=0 || over()) { return; }
+        if (!canPlay() || pending>=0) { return; }
         zoomNote = "";
         if (selected>=0) {
             var count = legal.size();
@@ -357,7 +458,7 @@ class RooklightView extends WatchUi.View {
     }
 
     function confirmCursor() as Void {
-        if (page!=BOARD || step<FLIGHT || pose!=target || bot!=null || pending>=0 || over()) { return; }
+        if (!canPlay() || pending>=0) { return; }
         if (selected>=0) {
             if (cursor>=0 && cursor<legal.size()) {
                 commitMove(legal[cursor]);
@@ -420,22 +521,24 @@ class RooklightView extends WatchUi.View {
 
     function tap(x as Number, y as Number) as Void {
         if (page!=BOARD) { menuTap(x,y); return; }
-        if (skipFinale() || step<FLIGHT || pose!=target || bot!=null) { return; }
+        if (skipFinale()) { return; }
+        if (step==FLIGHT && over() && y>380) {
+            if (link!=null) { leaveTable(); }
+            else { start(solo); }
+            return;
+        }
+        if (!canPlay()) { return; }
         if (pending >= 0) {
             if (y>=190 && y<276 && x>=65 && x<401) {
                 moveTo(pending,5-(x-65)/84);
             }
             return;
         }
-        if (over()) {
-            if (y>380) { start(solo); }
-            return;
-        }
         if (zoom>1.0) {
             tapZoomed(x, y);
             return;
         }
-        if (y>406 && selected<0) { back(); return; }
+        if (y>406 && selected<0 && link==null) { back(); return; }
         if (selected>=0) {
             tapFullSelected(x, y);
             return;
@@ -623,12 +726,22 @@ class RooklightView extends WatchUi.View {
         if (isMovable(sq2)) { selectPiece(sq2); return; }
     }
 
+    function remoteMove(from as Number, to as Number, promotion as Number) as Void {
+        var radio = link;
+        if (radio==null || radio.phase!=LINKED || radio.side==game.turn || page!=BOARD ||
+            step!=FLIGHT || pose!=target || inPicker() || over() || game.moves(from).indexOf(to)<0) { return; }
+        selected = from;
+        moveTo(to,promotion);
+    }
+
     function moveTo(i as Number, promote as Number) as Void {
         mover = game.board[selected];
         var capture = game.board[i]!=0 || (mover.abs()==1 && selected%8!=i%8);
         inFlight = game.board.slice(0,null);
-        if (!solo || game.turn>0) { undo = snapshot(); }
+        if (link==null && (!solo || game.turn>0)) { undo = snapshot(); }
         if (!game.play(selected,i,promote)) { return; }
+        var radio = link;
+        if (radio!=null) { radio.moved(selected,i,promote); }
         inFlight[selected] = 0;
         rookFrom = -1;
         if (mover.abs()==6 && (i-selected).abs()==2) {
@@ -746,7 +859,55 @@ class RooklightView extends WatchUi.View {
         sheets[frame] = buf;
     }
 
+    function menuButton(dc as Dc, y as Number, text as String, light as Boolean) as Void {
+        dc.setColor(light ? 0xf9cf89 : 0x0c2b2c,Graphics.COLOR_TRANSPARENT);
+        var width = page==SETUP ? 280 : 216;
+        dc.fillRoundedRectangle(233-width/2,y-29,width,58,29);
+        dc.setPenWidth(2);
+        dc.setColor(0xf9cf89,Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(233-width/2,y-29,width,58,29);
+        dc.setColor(light ? 0x071e21 : 0xffe7b5,Graphics.COLOR_TRANSPARENT);
+        dc.drawText(233,y,Graphics.FONT_XTINY,text,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    function drawSetup(dc as Dc) as Void {
+        if (dial==null) { dial = WatchUi.loadResource(Rez.Drawables.Dial) as BitmapResource; }
+        dc.drawBitmap(0,0,dial as BitmapResource);
+        var center = Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER;
+        dc.setColor(0xffe7b5,Graphics.COLOR_TRANSPARENT);
+        if (page==SETUP) {
+            dc.drawText(233,64,Graphics.FONT_SMALL,"Two players",center);
+            menuButton(dc,131,"Same watch",false);
+            dc.setColor(0xe0b976,Graphics.COLOR_TRANSPARENT);
+            dc.drawText(233,188,Graphics.FONT_XTINY,"Match ANT table",center);
+            dc.drawText(233,238,Graphics.FONT_SMALL,"Table "+table,center);
+            dc.setPenWidth(2);
+            for (var x=115; x<=351; x+=236) {
+                dc.drawCircle(x,238,27);
+                dc.fillRectangle(x-10,236,21,4);
+            }
+            dc.fillRectangle(349,228,4,21);
+            menuButton(dc,307,"Host as White",true);
+            menuButton(dc,376,"Join as Black",false);
+        } else {
+            dc.setClip(0,0,466,283);
+            dc.drawBitmap(0,0,WatchUi.loadResource(Rez.Drawables.Welcome) as BitmapResource);
+            dc.clearClip();
+            var radio = link;
+            var status = page==DISCONNECTED ? (radio==null ? "ANT unavailable" : "Disconnected") :
+                (radio!=null && radio.side>0 ? "Waiting for Black" : "Looking for White");
+            dc.drawText(233,303,Graphics.FONT_XTINY,status,center);
+            dc.setColor(0xe0b976,Graphics.COLOR_TRANSPARENT);
+            dc.drawText(233,341,Graphics.FONT_XTINY,"ANT table "+table,center);
+            menuButton(dc,395,page==WAITING ? "Cancel" : "Back",false);
+        }
+    }
+
     function onUpdate(dc as Dc) as Void {
+        if (page==SETUP || page==WAITING || page==DISCONNECTED) {
+            drawSetup(dc);
+            return;
+        }
         if (page!=BOARD) {
             var image = page==WELCOME ? Rez.Drawables.Welcome :
                 (undo==null ? Rez.Drawables.Resume : Rez.Drawables.Pause);
@@ -882,10 +1043,17 @@ class RooklightView extends WatchUi.View {
             title = turn.equals("White") ? (state.equals("Check") && step==FLIGHT ? "In check" : "Your move") :
                 (step<FLIGHT ? "Watch" : "Thinking");
         }
+        var radio = link;
+        if (radio!=null && !over() && step==FLIGHT) {
+            title = game.turn==radio.side ? (state.equals("Check") ? "In check" : "Your move") : "Their move";
+        }
         var label = selected<0 ? caption :
             (cursor>=0 && cursor<legal.size()
                 ? square(selected)+(game.board[legal[cursor]]!=0 ? "  x  " : "  -  ")+square(legal[cursor])
                 : PIECES[game.board[selected].abs()]+"  "+square(selected));
+        if (radio!=null && lastTo<0 && selected<0) {
+            label = radio.side>0 ? "You are White" : "You are Black";
+        }
         if (step==FLIGHT && (state.equals("Draw") || state.equals("Stalemate"))) { label = "New game"; }
         if (!lastTitle.equals(title) || !lastLabel.equals(label)) {
             if (labels==null) {
