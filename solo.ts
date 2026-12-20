@@ -26,10 +26,10 @@ function position(fen: string, rights=0) {
 }
 
 const reply = ["until view.game.turn == 1 12s","expect view.game.turn == 1","until view.step == 16 4s","expect view.step == 16"];
-const opening = ["wait 1s","tap 233 318","wait 1500ms","expect view.solo == true",tap(52),"wait 350ms",tap(36)];
+const opening = ["wait 1s","tap 233 318","wait 1500ms","expect view.solo == true",tap(52),"wait 250ms","tap 233 233","wait 350ms","tap 233 158"];
 await play("solo",[
     ...opening,...reply,"wait 450ms","shot out/visuals/solo-reply.png",
-    tap(62),"wait 350ms",tap(45),...reply,"wait 500ms",
+    tap(62),"wait 250ms","tap 233 233","wait 350ms","tap 188 158",...reply,"wait 500ms",
     "press back","wait 700ms","expect view.page == 2","shot out/visuals/solo-pause.png",
     "tap 233 318","wait 700ms","expect view.game.board[62] == 2","expect view.game.board[36] == 1",
     "expect view.game.turn == 1","expect view.page == 0"

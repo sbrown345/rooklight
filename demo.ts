@@ -32,11 +32,61 @@ function tap(frame:number, sq:number) {
     const c = centers[frame]!;
     return `tap ${Math.round(c[sq]!)} ${Math.round(c[64+sq]!)}`;
 }
+const KNIGHT = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const DIRS = [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]];
+function initBoard() {
+    return [
+        -4,-2,-3,-5,-6,-3,-2,-4, -1,-1,-1,-1,-1,-1,-1,-1,
+        0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
+        1,1,1,1,1,1,1,1, 4,2,3,5,6,3,2,4,
+    ];
+}
+function pseudo(b:number[], f:number) {
+    const p = b[f]!, s = p>0?1:-1, t = Math.abs(p), r = f>>3, c = f&7, out:number[] = [];
+    if (t===1) {
+        const n = f-8*s;
+        if (b[n]===0) { out.push(n); if (r===(s>0?6:1) && b[n-8*s]===0) out.push(n-8*s); }
+        for (const dc of [-1,1]) if (c+dc>=0 && c+dc<8 && b[n+dc]!*s<0) out.push(n+dc);
+        return out;
+    }
+    if (t===2) {
+        for (const [dr,dc] of KNIGHT) {
+            const rr=r+dr!, cc=c+dc!;
+            if (rr>=0&&rr<8&&cc>=0&&cc<8&&b[rr*8+cc]!*s<=0) out.push(rr*8+cc);
+        }
+        return out;
+    }
+    for (let i=t===4?4:0; i<(t===3?4:8); i++) {
+        const [dr,dc] = DIRS[i]!;
+        let rr=r, cc=c;
+        for (let j=0; j<(t===6?1:7); j++) {
+            rr+=dr!; cc+=dc!;
+            if (rr<0||rr>7||cc<0||cc>7) break;
+            const v = b[rr*8+cc]!*s;
+            if (v<=0) out.push(rr*8+cc);
+            if (v!==0) break;
+        }
+    }
+    if (t===6 && f===60 && b[61]===0 && b[62]===0 && b[63]===4) out.push(62);
+    return out;
+}
+function playBoard(b:number[], from:number, to:number) {
+    const p = b[from]!;
+    if (Math.abs(p)===6 && to-from===2) { b[from+1]=b[from+3]!; b[from+3]=0; }
+    b[to] = Math.abs(p)===1 && (to<8||to>=56) ? (p>0?5:-5) : p;
+    b[from] = 0;
+}
+function clampZoom(c:number[], bx:number, by:number) {
+    const xs = [0,7,56,63].map(s=>c[s]!), ys = [0,7,56,63].map(s=>c[64+s]!);
+    return [Math.max(Math.min(...xs), Math.min(Math.max(...xs), bx)), Math.max(Math.min(...ys), Math.min(Math.max(...ys), by))] as const;
+}
 for (const [name, line] of Object.entries(lines)) {
     if (picked.length && !picked.includes(name)) continue;
     const script = ["wait 900ms", "tap 233 384", "wait 1500ms", "expect view.solo == false", "expect view.pose == 8"];
     let pose = 8;
     let orbit = false;
+    const board = initBoard();
+    let turn = 1;
     function press(key:string, next:number) {
         script.push("press "+key, "wait 1200ms", "expect view.pose == "+next);
         pose = next;
@@ -47,9 +97,37 @@ for (const [name, line] of Object.entries(lines)) {
     for (const [i,move] of line.entries()) {
         if (name==="orbit" && i===line.length-1) { press("enter", 8); orbit = false; }
         const from=square(move), to=square(move.slice(2)), file=to%8;
-        script.push(tap(pose,from),"wait 450ms","expect view.selected == "+from);
+        const c = centers[pose]!;
+        const movs = Array.from({length:64},(_,s)=>s).filter(s=>board[s]!*turn>0 && pseudo(board,s).length>0);
+        const fx = c[from]!, fy = c[64+from]!;
+        const nearMov = movs.filter(m=>(fx-c[m]!)**2 + (fy-(c[64+m]!-8))**2 <= 3364);
+        script.push(tap(pose,from));
+        if (nearMov.length>=2) {
+            script.push("wait 250ms","expect view.zoom > 1","tap 233 233");
+        }
+        script.push("wait 450ms","expect view.selected == "+from);
         if (i===captureAt[name]) script.push("shot out/visuals/"+name+"-capture.png");
-        script.push(tap(pose,to));
+        const leg = pseudo(board, from);
+        const all = [from, ...leg];
+        const minX = Math.min(...all.map(s=>c[s]!)), maxX = Math.max(...all.map(s=>c[s]!));
+        const minY = Math.min(...all.map(s=>c[64+s]!)), maxY = Math.max(...all.map(s=>c[64+s]!));
+        const fit = Math.min(2.5, maxX>minX ? 280/(maxX-minX) : 2.5, maxY>minY ? 230/(maxY-minY) : 2.5);
+        if (fit>=1.65) {
+            const [zx,zy] = clampZoom(c, Math.trunc((minX+maxX)/2), Math.trunc((minY+maxY)/2));
+            const sx = 233 + Math.round((c[to]!-zx)*fit);
+            const sy = 233 + Math.round((c[64+to]!-zy)*fit);
+            script.push(`tap ${sx} ${sy}`);
+        } else {
+            script.push(tap(pose,to));
+            const tx = c[to]!, ty = c[64+to]!;
+            const nearLeg = leg.filter(s=>(tx-c[s]!)**2 + (ty-(c[64+s]!-(board[s]!==0?8:0)))**2 <= 3364);
+            const adjLeg = leg.some(s=>s!==to && (tx-c[s]!)**2 + (ty-c[64+s]!)**2 <= 3136);
+            if (nearLeg.length>1 || adjLeg) {
+                script.push("wait 250ms","expect view.zoom > 1","tap 233 233");
+            }
+        }
+        playBoard(board, from, to);
+        turn = -turn;
         if (name==="promotion" && i===line.length-1) {
             script.push("wait 600ms", "expect view.pending == 0", "shot out/visuals/picker.png", "tap 107 233");
         }

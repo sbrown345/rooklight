@@ -13,17 +13,20 @@ class RooklightDelegate extends WatchUi.BehaviorDelegate {
         if (e.getKey()!=WatchUi.KEY_ENTER) { return false; }
         if (view.page==WELCOME) { view.start(true); }
         else if (view.page==PAUSED) { view.resume(); }
+        else if (view.inPicker()) { view.confirmCursor(); }
         else { view.camera(8,!view.orbit); }
         return true;
     }
 
     function onNextPage() as Boolean {
-        view.camera(18,false);
+        if (view.page==BOARD && view.inPicker()) { view.stepCursor(1); }
+        else { view.camera(18,false); }
         return true;
     }
 
     function onPreviousPage() as Boolean {
-        view.camera(17,false);
+        if (view.page==BOARD && view.inPicker()) { view.stepCursor(-1); }
+        else { view.camera(17,false); }
         return true;
     }
 

@@ -6,7 +6,7 @@ The watch considers legal replies in small batches. The gold bar under Thinking 
 
 ## Playing a game
 
-Tap a piece, then a marked square. Gold dots show legal destinations and red outlines show captures. Tap the selected piece or press BACK to cancel. To castle, move the king two squares. For promotion, tap the queen, rook, bishop or knight in the picker. Threefold repetition and the 50-move rule trigger automatic draws.
+Tap near a piece to select it. When multiple movable pieces sit close together, the board zooms in 2.5× with gold frames around movable pieces so each square is easy to tap. Once a piece is selected, the view automatically frames its legal destinations up close when they fit on screen, or shows the full board and zooms in if you tap a crowded area of moves. Empty destinations show labelled gold badges and captures show bold red outlines. Tap **Full board** to zoom back out while keeping a piece selected, or tap the selected piece or press BACK to cancel. You can also step through zoomed pieces or legal destinations with UP and DOWN and confirm with START. To castle, move the king two squares. For promotion, tap the queen, rook, bishop or knight in the picker. Threefold repetition and the 50-move rule trigger automatic draws.
 
 Press BACK with no piece selected to pause. The pause menu lets you resume, undo one turn or start a new game. In solo play, undo takes back your last move and the watch’s reply. Press BACK again on the pause menu to exit. The watch saves one unfinished game after each move, including the undo position. Reopen Rooklight and tap Resume to continue. Choosing a new mode replaces the previous game.
 

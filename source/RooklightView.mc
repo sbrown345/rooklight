@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.System;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.WatchUi;
 
 const FILES = ["a","b","c","d","e","f","g","h"];
@@ -13,6 +14,11 @@ const SLOT = "match-1";
 const FLIGHT = 16;
 const EASE = [0,1,4,9,16,23,32,41,50,59,68,77,84,91,96,99,100];
 const EDGES = [0,2,20,18,0];
+const ZOOM_PICK = 2.5;
+const ZOOM_MIN = 1.65;
+const TAP_RADIUS_SQ = 3364;
+const NEAR_DEST_SQ = 3136;
+const ZOOM_SNAP_SQ = 2916;
 
 class RooklightView extends WatchUi.View {
     var page as Number = WELCOME;
@@ -25,6 +31,17 @@ class RooklightView extends WatchUi.View {
     var game as Chess = new Chess();
     var selected as Number = -1;
     var legal as Array<Number> = [];
+    var movables as Array<Number>?;
+    var zoom as Float = 1.0;
+    var zoomX as Number = 233;
+    var zoomY as Number = 233;
+    var zoomBuf as BufferedBitmap?;
+    var zoomHud as BufferedBitmap?;
+    var zoomHudTop as String = "";
+    var zoomNote as String = "";
+    var zoomXf as AffineTransform = new AffineTransform();
+    var zoomDirty as Boolean = true;
+    var cursor as Number = -1;
     var orbit as Boolean = false;
     var departure as Number = 8;
     var target as Number = 8;
@@ -80,6 +97,8 @@ class RooklightView extends WatchUi.View {
         bot = null;
         thinking = null;
         undo = null;
+        movables = null;
+        resetZoom();
         page = PAUSED;
     }
 
@@ -107,6 +126,7 @@ class RooklightView extends WatchUi.View {
         lastFrom = -1;
         lastTo = -1;
         caption = "Tap a piece";
+        movables = null;
         clearSelection();
         save();
     }
@@ -150,19 +170,212 @@ class RooklightView extends WatchUi.View {
             return true;
         } else if (selected>=0) {
             clearSelection();
+        } else if (zoom>1.0) {
+            resetZoom();
         } else {
             page = over() ? WELCOME : PAUSED;
+            resetZoom();
         }
         WatchUi.requestUpdate();
         return true;
     }
 
     function camera(frame as Number, follow as Boolean) as Void {
-        if (page!=BOARD || step<FLIGHT || skipFinale() || finale!=null || pending>=0 || bot!=null) { return; }
+        if (page!=BOARD || step<FLIGHT || skipFinale() || finale!=null || pending>=0 || bot!=null || inPicker()) { return; }
         orbit = follow;
         target = frame;
         caption = follow ? "Orbit" : "Fixed";
         WatchUi.requestUpdate();
+    }
+
+    function inPicker() as Boolean {
+        return selected>=0 || zoom>1.0;
+    }
+
+    function resetZoom() as Void {
+        zoom = 1.0;
+        zoomBuf = null;
+        zoomHud = null;
+        zoomHudTop = "";
+        zoomNote = "";
+        zoomDirty = true;
+        cursor = -1;
+    }
+
+    function getMovables() as Array<Number> {
+        var cached = movables;
+        if (cached!=null) { return cached; }
+        var out = [] as Array<Number>;
+        for (var i=0; i<64; i++) {
+            if (game.board[i]*game.turn>0 && game.moves(i).size()>0) {
+                out.add(i);
+            }
+        }
+        movables = out;
+        return out;
+    }
+
+    function isMovable(sq as Number) as Boolean {
+        return sq>=0 && getMovables().indexOf(sq)>=0;
+    }
+
+    function toScreenX(bx as Number) as Number {
+        return 233 + Math.round((bx - zoomX) * zoom).toNumber();
+    }
+
+    function toScreenY(by as Number) as Number {
+        return 233 + Math.round((by - zoomY) * zoom).toNumber();
+    }
+
+    function toBoardX(sx as Number) as Number {
+        return zoomX + Math.round((sx - 233) / zoom).toNumber();
+    }
+
+    function toBoardY(sy as Number) as Number {
+        return zoomY + Math.round((sy - 233) / zoom).toNumber();
+    }
+
+    function enterZoom(bx as Number, by as Number, scale as Float) as Void {
+        var minX = centers[0];
+        var maxX = minX;
+        var minY = centers[64];
+        var maxY = minY;
+        var bounds = [7, 56, 63];
+        for (var k=0; k<3; k++) {
+            var sq = bounds[k];
+            var cx = centers[sq];
+            var cy = centers[64+sq];
+            if (cx<minX) { minX = cx; }
+            if (cx>maxX) { maxX = cx; }
+            if (cy<minY) { minY = cy; }
+            if (cy>maxY) { maxY = cy; }
+        }
+        if (bx<minX) { bx = minX; }
+        if (bx>maxX) { bx = maxX; }
+        if (by<minY) { by = minY; }
+        if (by>maxY) { by = maxY; }
+        zoom = scale;
+        zoomX = bx;
+        zoomY = by;
+        zoomNote = "";
+        cursor = -1;
+        zoomDirty = true;
+    }
+
+    function selectPiece(i as Number) as Void {
+        selected = i;
+        legal = game.moves(i);
+        cursor = -1;
+        zoomNote = "";
+        var minX = centers[i];
+        var maxX = minX;
+        var minY = centers[64+i];
+        var maxY = minY;
+        for (var k=0; k<legal.size(); k++) {
+            var sq = legal[k];
+            var cx = centers[sq];
+            var cy = centers[64+sq];
+            if (cx<minX) { minX = cx; }
+            if (cx>maxX) { maxX = cx; }
+            if (cy<minY) { minY = cy; }
+            if (cy>maxY) { maxY = cy; }
+        }
+        var spanX = maxX - minX;
+        var spanY = maxY - minY;
+        var fit = ZOOM_PICK;
+        if (spanX>0) {
+            var zx = 280.0 / spanX;
+            if (zx<fit) { fit = zx; }
+        }
+        if (spanY>0) {
+            var zy = 230.0 / spanY;
+            if (zy<fit) { fit = zy; }
+        }
+        if (fit>=ZOOM_MIN) {
+            enterZoom((minX+maxX)/2, (minY+maxY)/2, fit);
+        } else {
+            resetZoom();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function commitMove(i as Number) as Void {
+        if (game.board[selected].abs()==1 && (i<8 || i>=56)) {
+            resetZoom();
+            pending = i;
+            WatchUi.requestUpdate();
+        } else {
+            moveTo(i,5);
+        }
+    }
+
+    function stepCursor(dir as Number) as Void {
+        if (page!=BOARD || step<FLIGHT || pose!=target || bot!=null || pending>=0 || over()) { return; }
+        zoomNote = "";
+        if (selected>=0) {
+            var count = legal.size();
+            if (count==0) { return; }
+            if (cursor<0) {
+                cursor = dir>0 ? 0 : count-1;
+            } else {
+                cursor = (cursor + dir + count) % count;
+            }
+            if (zoom>1.0) {
+                var sq = legal[cursor];
+                var sx = toScreenX(centers[sq]);
+                var sy = toScreenY(centers[64+sq]);
+                if (sx<76 || sx>390 || sy<86 || sy>380) {
+                    zoomX = centers[sq];
+                    zoomY = centers[64+sq];
+                }
+            }
+            WatchUi.requestUpdate();
+            return;
+        }
+        if (zoom>1.0) {
+            var movs = getMovables();
+            var visible = [] as Array<Number>;
+            for (var k=0; k<movs.size(); k++) {
+                var sq = movs[k];
+                var sx = toScreenX(centers[sq]);
+                var sy = toScreenY(centers[64+sq]);
+                if (sx>=40 && sx<=426 && sy>=64 && sy<=402) {
+                    visible.add(sq);
+                }
+            }
+            if (visible.size()==0) { visible = movs; }
+            if (visible.size()==0) { return; }
+            var idx = visible.indexOf(cursor);
+            if (idx<0) {
+                idx = dir>0 ? 0 : visible.size()-1;
+            } else {
+                idx = (idx + dir + visible.size()) % visible.size();
+            }
+            cursor = visible[idx];
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function confirmCursor() as Void {
+        if (page!=BOARD || step<FLIGHT || pose!=target || bot!=null || pending>=0 || over()) { return; }
+        if (selected>=0) {
+            if (cursor>=0 && cursor<legal.size()) {
+                commitMove(legal[cursor]);
+            } else if (legal.size()==1) {
+                commitMove(legal[0]);
+            } else if (legal.size()>1) {
+                cursor = 0;
+                WatchUi.requestUpdate();
+            }
+            return;
+        }
+        if (zoom>1.0) {
+            if (cursor>=0 && isMovable(cursor)) {
+                selectPiece(cursor);
+            } else {
+                stepCursor(1);
+            }
+        }
     }
 
     function side(x as Number, y as Number, a as Number, b as Number) as Number {
@@ -183,6 +396,7 @@ class RooklightView extends WatchUi.View {
         selected = -1;
         pending = -1;
         legal = [];
+        resetZoom();
         WatchUi.requestUpdate();
     }
 
@@ -217,26 +431,196 @@ class RooklightView extends WatchUi.View {
             if (y>380) { start(solo); }
             return;
         }
+        if (zoom>1.0) {
+            tapZoomed(x, y);
+            return;
+        }
         if (y>406 && selected<0) { back(); return; }
-        var i = squareAt(x,y);
-        if (i>=0) {
-            if (legal.indexOf(i)>=0) {
-                if (game.board[selected].abs()==1 && (i<8 || i>=56)) {
-                    pending = i;
-                    WatchUi.requestUpdate();
-                } else {
-                    moveTo(i,5);
+        if (selected>=0) {
+            tapFullSelected(x, y);
+            return;
+        }
+        tapFullPick(x, y);
+    }
+
+    function tapFullPick(x as Number, y as Number) as Void {
+        var movs = getMovables();
+        var best = -1;
+        var bestD2 = TAP_RADIUS_SQ + 1;
+        var nearCount = 0;
+        for (var k=0; k<movs.size(); k++) {
+            var m = movs[k];
+            var dx = x - centers[m];
+            var dy = y - (centers[64+m] - 8);
+            var d2 = dx*dx + dy*dy;
+            if (d2<=TAP_RADIUS_SQ) {
+                nearCount++;
+                if (d2<bestD2) {
+                    bestD2 = d2;
+                    best = m;
                 }
-                return;
-            }
-            if (i!=selected && game.board[i]*game.turn>0) {
-                selected = i;
-                legal = game.moves(i);
-                WatchUi.requestUpdate();
-                return;
             }
         }
+        if (nearCount==1 && best>=0) {
+            selectPiece(best);
+            return;
+        }
+        if (nearCount>=2 && best>=0) {
+            enterZoom((x+centers[best])/2, (y+centers[64+best])/2, ZOOM_PICK);
+            WatchUi.requestUpdate();
+            return;
+        }
+        var i = squareAt(x,y);
+        if (i>=0 && game.board[i]*game.turn>0) {
+            caption = "No legal moves";
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function tapFullSelected(x as Number, y as Number) as Void {
+        var best = -1;
+        var bestD2 = TAP_RADIUS_SQ + 1;
+        var nearCount = 0;
+        for (var k=0; k<legal.size(); k++) {
+            var sq = legal[k];
+            var dx = x - centers[sq];
+            var dy = y - (centers[64+sq] - (game.board[sq]!=0 ? 8 : 0));
+            var d2 = dx*dx + dy*dy;
+            if (d2<=TAP_RADIUS_SQ) {
+                nearCount++;
+                if (d2<bestD2) {
+                    bestD2 = d2;
+                    best = sq;
+                }
+            }
+        }
+        if (best>=0) {
+            var crowded = nearCount>1;
+            if (!crowded) {
+                var bx = centers[best];
+                var by = centers[64+best];
+                for (var k=0; k<legal.size(); k++) {
+                    var other = legal[k];
+                    if (other==best) { continue; }
+                    var odx = bx - centers[other];
+                    var ody = by - centers[64+other];
+                    if (odx*odx + ody*ody <= NEAR_DEST_SQ) {
+                        crowded = true;
+                        break;
+                    }
+                }
+            }
+            if (crowded) {
+                enterZoom(centers[best], centers[64+best], ZOOM_PICK);
+                WatchUi.requestUpdate();
+            } else {
+                commitMove(best);
+            }
+            return;
+        }
+        var sq = squareAt(x,y);
+        var sq2 = squareAt(x,y+12);
+        if (sq==selected || sq2==selected) {
+            clearSelection();
+            return;
+        }
+        var movs = getMovables();
+        var bestMov = -1;
+        var bestMovD2 = TAP_RADIUS_SQ + 1;
+        var nearMov = 0;
+        for (var k=0; k<movs.size(); k++) {
+            var m = movs[k];
+            var dx = x - centers[m];
+            var dy = y - (centers[64+m] - 8);
+            var d2 = dx*dx + dy*dy;
+            if (d2<=TAP_RADIUS_SQ) {
+                nearMov++;
+                if (d2<bestMovD2) {
+                    bestMovD2 = d2;
+                    bestMov = m;
+                }
+            }
+        }
+        if (nearMov==1 && bestMov>=0 && bestMov!=selected) {
+            selectPiece(bestMov);
+            return;
+        }
+        if (nearMov>=2 && bestMov>=0) {
+            selected = -1;
+            legal = [];
+            enterZoom((x+centers[bestMov])/2, (y+centers[64+bestMov])/2, ZOOM_PICK);
+            WatchUi.requestUpdate();
+            return;
+        }
         clearSelection();
+    }
+
+    function tapZoomed(sx as Number, sy as Number) as Void {
+        if (sy>=400) {
+            resetZoom();
+            WatchUi.requestUpdate();
+            return;
+        }
+        var bx = toBoardX(sx);
+        var by = toBoardY(sy);
+        var sq = squareAt(bx, by);
+        var sq2 = squareAt(bx, by + 14);
+        if (selected<0) {
+            if (isMovable(sq)) { selectPiece(sq); return; }
+            if (isMovable(sq2)) { selectPiece(sq2); return; }
+            var movs = getMovables();
+            var best = -1;
+            var bestD2 = ZOOM_SNAP_SQ + 1;
+            for (var k=0; k<movs.size(); k++) {
+                var m = movs[k];
+                var dx = sx - toScreenX(centers[m]);
+                var dy = sy - toScreenY(centers[64+m] - 8);
+                var d2 = dx*dx + dy*dy;
+                if (d2<bestD2) {
+                    bestD2 = d2;
+                    best = m;
+                }
+            }
+            if (best>=0) {
+                selectPiece(best);
+                return;
+            }
+            if ((sq>=0 && game.board[sq]*game.turn>0) || (sq2>=0 && game.board[sq2]*game.turn>0)) {
+                zoomNote = "No legal moves";
+                WatchUi.requestUpdate();
+            }
+            return;
+        }
+        if (sq>=0 && legal.indexOf(sq)>=0) {
+            commitMove(sq);
+            return;
+        }
+        if (sq2>=0 && game.board[sq2]!=0 && legal.indexOf(sq2)>=0) {
+            commitMove(sq2);
+            return;
+        }
+        var bestDest = -1;
+        var bestDestD2 = ZOOM_SNAP_SQ + 1;
+        for (var k=0; k<legal.size(); k++) {
+            var d = legal[k];
+            var dx = sx - toScreenX(centers[d]);
+            var dy = sy - toScreenY(centers[64+d] - (game.board[d]!=0 ? 8 : 0));
+            var d2 = dx*dx + dy*dy;
+            if (d2<bestDestD2) {
+                bestDestD2 = d2;
+                bestDest = d;
+            }
+        }
+        if (bestDest>=0 && (sq<0 || game.board[sq]*game.turn<=0)) {
+            commitMove(bestDest);
+            return;
+        }
+        if (sq==selected || sq2==selected) {
+            clearSelection();
+            return;
+        }
+        if (isMovable(sq)) { selectPiece(sq); return; }
+        if (isMovable(sq2)) { selectPiece(sq2); return; }
     }
 
     function moveTo(i as Number, promote as Number) as Void {
@@ -268,6 +652,7 @@ class RooklightView extends WatchUi.View {
         }
         save();
         if (solo && game.turn<0 && !over()) { bot = new Bot(game,System.getTimer()); }
+        movables = null;
         step = 0;
         clearSelection();
     }
@@ -280,6 +665,29 @@ class RooklightView extends WatchUi.View {
             var a = corner+EDGES[k];
             var b = corner+EDGES[k+1];
             dc.drawLine(corners[a],corners[a+1],corners[b],corners[b+1]);
+        }
+    }
+
+    function markZoom(dc as Dc, i as Number, ink as Number, width as Number, inset as Number) as Void {
+        var corner = (i+i/8)*2;
+        var sx = toScreenX(centers[i]);
+        var sy = toScreenY(centers[64+i]);
+        dc.setColor(ink,Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(width);
+        for (var k=0; k<4; k++) {
+            var a = corner+EDGES[k];
+            var b = corner+EDGES[k+1];
+            var ax = toScreenX(corners[a]);
+            var ay = toScreenY(corners[a+1]);
+            var bx = toScreenX(corners[b]);
+            var by = toScreenY(corners[b+1]);
+            if (inset>0) {
+                ax += ax<sx ? inset : -inset;
+                ay += ay<sy ? inset : -inset;
+                bx += bx<sx ? inset : -inset;
+                by += by<sy ? inset : -inset;
+            }
+            dc.drawLine(ax,ay,bx,by);
         }
     }
 
@@ -379,7 +787,8 @@ class RooklightView extends WatchUi.View {
             base = boards[pose];
             men = sheets[pose];
             loaded = pose;
-        } else if (orbit && warm<17 && step==FLIGHT && selected<0) {
+            zoomDirty = true;
+        } else if (orbit && warm<17 && step==FLIGHT && !inPicker()) {
             loadPose(dc,warm);
             warm++;
         }
@@ -394,19 +803,21 @@ class RooklightView extends WatchUi.View {
             dc.fillRectangle(183,80,100,3);
             dc.setColor(0xffd683,Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(183,80,(bot as Bot).percent(),3);
-        } else if (shot==null) {
-            drawBoard(dc,null);
-        } else {
+        } else if (shot!=null) {
             if (shot.pose!=pose || shot.frame==shot.impact) {
                 shot.pose = pose;
                 drawBoard(shot.image.getDc(),shot);
             }
             shot.show(dc,self,centers[lastTo],centers[64+lastTo]);
+        } else if (zoom>1.0 && step==FLIGHT && pending<0) {
+            drawZoom(dc);
+        } else {
+            drawBoard(dc,null);
         }
-        if (bot!=null || pose!=target || step<FLIGHT || state.equals("Checkmate") || (orbit && warm<17 && selected<0)) { WatchUi.requestUpdate(); }
+        if (bot!=null || pose!=target || step<FLIGHT || state.equals("Checkmate") || (orbit && warm<17 && !inPicker())) { WatchUi.requestUpdate(); }
     }
 
-    function drawBoard(dc as Dc, shot as Spotlight?) as Void {
+    function drawScene(dc as Dc, shot as Spotlight?, showSelected as Boolean) as Void {
         if (pose<=16) {
             if (dial==null) { dial = WatchUi.loadResource(Rez.Drawables.Dial) as BitmapResource; }
             dc.drawBitmap(0,0,dial as BitmapResource);
@@ -414,11 +825,11 @@ class RooklightView extends WatchUi.View {
         } else {
             dc.drawBitmap(0,0,base as BitmapResource);
         }
-        if (lastTo>=0) {
+        if (showSelected && lastTo>=0) {
             mark(dc,lastFrom,0xc29048);
             mark(dc,lastTo,0xe5b458);
         }
-        if (selected>=0) { mark(dc,selected,0xffed7a); }
+        if (showSelected && selected>=0) { mark(dc,selected,0xffed7a); }
         if (floorMap==null) { loadFloor(); }
         var top = corners[1]<corners[17] ? corners[1] : corners[17];
         var bottom = corners[145]>corners[161] ? corners[145] : corners[161];
@@ -448,26 +859,34 @@ class RooklightView extends WatchUi.View {
         }
         if (castling) { piece(dc,game.board[rookTo],rookTo/8,rx,ry); }
         if (flying) { piece(dc,mover,lastTo/8,mx,my-lift); }
+    }
+
+    function drawBoard(dc as Dc, shot as Spotlight?) as Void {
+        drawScene(dc, shot, true);
         if (shot!=null) { return; }
         for (var k=0; k<legal.size(); k++) {
             var sq = legal[k];
             if (game.board[sq]!=0) {
-                mark(dc,sq,0xff5938);
+                mark(dc,sq,k==cursor ? 0xffed7a : 0xff5938);
             } else {
+                if (k==cursor) { mark(dc,sq,0xffed7a); }
                 dc.setColor(0x143532,Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(centers[sq],centers[64+sq],8);
                 dc.setColor(0xffdf73,Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(centers[sq],centers[64+sq],5);
             }
         }
-        var turn = (flying ? -game.turn : game.turn)>0 ? "White" : "Black";
-        var title = flying || state.equals("") ? turn : (state.equals("Check") ? turn+" in check" : state);
+        var turn = (step<FLIGHT ? -game.turn : game.turn)>0 ? "White" : "Black";
+        var title = step<FLIGHT || state.equals("") ? turn : (state.equals("Check") ? turn+" in check" : state);
         if (solo && !over()) {
-            title = turn.equals("White") ? (state.equals("Check") && !flying ? "In check" : "Your move") :
-                (flying ? "Watch" : "Thinking");
+            title = turn.equals("White") ? (state.equals("Check") && step==FLIGHT ? "In check" : "Your move") :
+                (step<FLIGHT ? "Watch" : "Thinking");
         }
-        var label = selected<0 ? caption : PIECES[game.board[selected].abs()]+"  "+square(selected);
-        if (!flying && (state.equals("Draw") || state.equals("Stalemate"))) { label = "New game"; }
+        var label = selected<0 ? caption :
+            (cursor>=0 && cursor<legal.size()
+                ? square(selected)+(game.board[legal[cursor]]!=0 ? "  x  " : "  -  ")+square(legal[cursor])
+                : PIECES[game.board[selected].abs()]+"  "+square(selected));
+        if (step==FLIGHT && (state.equals("Draw") || state.equals("Stalemate"))) { label = "New game"; }
         if (!lastTitle.equals(title) || !lastLabel.equals(label)) {
             if (labels==null) {
                 labels = Graphics.createBufferedBitmap({:width=>256,:height=>100}).get() as BufferedBitmap;
@@ -496,5 +915,88 @@ class RooklightView extends WatchUi.View {
             dc.fillRoundedRectangle(65,190,336,86,18);
             for (var j=0; j<4; j++) { piece(dc,(5-j)*game.turn,4,107+j*84,246); }
         }
+    }
+
+    function drawZoom(dc as Dc) as Void {
+        if (zoomBuf==null) {
+            zoomBuf = Graphics.createBufferedBitmap({:width=>466,:height=>466,:colorDepth=>16}).get() as BufferedBitmap;
+            zoomDirty = true;
+        }
+        if (zoomDirty) {
+            drawScene((zoomBuf as BufferedBitmap).getDc(), null, false);
+            zoomDirty = false;
+        }
+        dc.setColor(0x081719,0x081719);
+        dc.clear();
+        zoomXf.setMatrix([zoom,0.0,233.0-zoomX*zoom,0.0,zoom,233.0-zoomY*zoom]);
+        dc.drawBitmap2(0,0,zoomBuf as BufferedBitmap,{:transform=>zoomXf,:filterMode=>Graphics.FILTER_MODE_BILINEAR});
+        if (lastTo>=0) {
+            markZoom(dc,lastFrom,0xc29048,2,1);
+            markZoom(dc,lastTo,0xe5b458,2,1);
+        }
+        if (selected<0) {
+            var movs = getMovables();
+            for (var k=0; k<movs.size(); k++) {
+                var sq = movs[k];
+                var sx = toScreenX(centers[sq]);
+                var sy = toScreenY(centers[64+sq]);
+                if (sx<-70 || sx>536 || sy<-70 || sy>536) { continue; }
+                var focused = sq==cursor;
+                markZoom(dc, sq, focused ? 0xffed7a : 0xd4a957, focused ? 5 : 3, 3);
+            }
+        } else {
+            markZoom(dc, selected, 0xffed7a, 4, 2);
+            var r = zoom>=2.2 ? 25 : 24;
+            for (var k=0; k<legal.size(); k++) {
+                var sq = legal[k];
+                var sx = toScreenX(centers[sq]);
+                var sy = toScreenY(centers[64+sq]);
+                if (sx<-70 || sx>536 || sy<-70 || sy>536) { continue; }
+                var focused = k==cursor;
+                if (game.board[sq]!=0) {
+                    markZoom(dc, sq, focused ? 0xffed7a : 0xff5938, focused ? 6 : 5, 2);
+                } else {
+                    if (focused) { markZoom(dc, sq, 0xffed7a, 4, 2); }
+                    dc.setColor(0x102826,Graphics.COLOR_TRANSPARENT);
+                    dc.fillCircle(sx,sy,r+1);
+                    dc.setColor(focused ? 0xffed7a : 0xffdf73,Graphics.COLOR_TRANSPARENT);
+                    dc.setPenWidth(focused ? 4 : 3);
+                    dc.drawCircle(sx,sy,r);
+                    dc.setColor(0xffe7b5,Graphics.COLOR_TRANSPARENT);
+                    dc.drawText(sx,sy,Graphics.FONT_XTINY,square(sq),Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+                }
+            }
+        }
+        var topText = !zoomNote.equals("") ? zoomNote :
+            (selected<0
+                ? (cursor>=0 ? PIECES[game.board[cursor].abs()]+"  "+square(cursor) : "Pick piece")
+                : (cursor>=0 && cursor<legal.size()
+                    ? square(selected)+(game.board[legal[cursor]]!=0 ? "  x  " : "  -  ")+square(legal[cursor])
+                    : PIECES[game.board[selected].abs()]+"  "+square(selected)));
+        if (zoomHud==null || !zoomHudTop.equals(topText)) {
+            if (zoomHud==null) {
+                zoomHud = Graphics.createBufferedBitmap({:width=>208,:height=>88}).get() as BufferedBitmap;
+            }
+            var hud = (zoomHud as BufferedBitmap).getDc();
+            hud.setColor(Graphics.COLOR_TRANSPARENT,Graphics.COLOR_TRANSPARENT);
+            hud.clear();
+            hud.setColor(0x0a2224,Graphics.COLOR_TRANSPARENT);
+            hud.fillRoundedRectangle(2,1,204,42,21);
+            hud.fillRoundedRectangle(2,45,204,42,21);
+            hud.setColor(0x7c6236,Graphics.COLOR_TRANSPARENT);
+            hud.setPenWidth(2);
+            hud.drawRoundedRectangle(2,1,204,42,21);
+            hud.drawRoundedRectangle(2,45,204,42,21);
+            hud.setColor(0xffe7b5,Graphics.COLOR_TRANSPARENT);
+            hud.drawText(104,22,Graphics.FONT_XTINY,topText,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+            hud.setColor(0xe0b976,Graphics.COLOR_TRANSPARENT);
+            hud.drawText(104,66,Graphics.FONT_XTINY,"Full board",Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+            zoomHudTop = topText;
+        }
+        dc.setClip(129,23,208,44);
+        dc.drawBitmap(129,23,zoomHud as BufferedBitmap);
+        dc.setClip(129,399,208,44);
+        dc.drawBitmap(129,355,zoomHud as BufferedBitmap);
+        dc.clearClip();
     }
 }
