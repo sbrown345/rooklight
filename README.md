@@ -51,7 +51,7 @@ After the last move lands, the camera circles toward the losing king. The gold r
 
 ## Build and replay
 
-With Bun, MonkeyJump and the Connect IQ SDK installed, run these commands in the checkout.
+With Bun, [MonkeyJump](https://github.com/sbrown345/monkeyjump) and the Connect IQ SDK installed, run these commands in the checkout.
 
 ```sh
 mj build . --typecheck 3
@@ -83,3 +83,7 @@ python3 art/pack.py
 Cycles renders the empty board and twelve pieces from 17 horizontal orbit positions and two additional fixed views. The packer exports the projected corners and centres of every square and a back-to-front drawing order. The app uses those projections to draw highlights, place pieces and locate taps. Orbit frames share a fixed dial and colour palette. The high, classic and low views each have an underside render for reflections. The floor atlas combines them with softened silhouettes and contact shadows. During flight the app separates the shadow and reflection, moving both with the height of the piece. These effects are confined to the board plane. A piece cannot cast a shadow onto its neighbour.
 
 The finale uses the final position from the game. The watch projects the occupied squares and sorts the pieces by depth as the camera turns. The 90-step camera sweep samples 25 angles in each direction. The falling king uses 49 Blender poses. The packer trims transparent borders and records the offsets and timing in source/FinaleFrames.mc. The result artwork uses Georgia and Arial Bold from the macOS Supplemental fonts folder. After changing the finale, add `-- --finale-only` to the Blender command to reuse existing board renders in out, then rerun the packer.
+
+## Licence
+
+The code and artwork are under the [MIT License](LICENSE). The repo holds no third-party models, textures, engine code or font files. The Blender script in `art/` builds the board and pieces from basic shapes, and `source/Chess.mc` and `source/Bot.mc` hold the rules and the opponent. The lettering in the menu and result images was drawn with Georgia and Arial Bold, which are not included.
