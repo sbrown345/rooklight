@@ -28,6 +28,8 @@ The camera starts fixed. Press START to enable orbit. A move ending on files a t
 
 Press START again to return to the fixed centre view. UP selects a fixed high view and DOWN selects fixed perspective. The gold line shows orbit frames loading. During a move the app ignores taps and camera buttons. Knights jump higher than other pieces and the rook slides under the king during castling.
 
+A piece lands with a soft knock and a short buzz, firmer for a capture and double for check. They follow the watch’s own Tones and Vibration settings.
+
 ## Special moves
 
 Captures by or of a queen zoom in on the exchange. Promotions play in slow motion. Tap or press BACK to skip either close-up. Checkmate takes priority when the move ends the game.

@@ -59,6 +59,10 @@ class RooklightView extends WatchUi.View {
     var boards as Array<BitmapResource?> = new [19];
     var sheets as Array<BufferedBitmap?> = new [19];
     var warm as Number = 0;
+    var cover as BitmapResource?;
+    var coverId as ResourceId?;
+    var captured as Boolean = false;
+    var landed as Boolean = true;
     var labels as BufferedBitmap?;
     var lastTitle as String = "";
     var lastLabel as String = "";
@@ -756,6 +760,8 @@ class RooklightView extends WatchUi.View {
         }
         lastFrom = selected;
         lastTo = i;
+        captured = capture;
+        landed = false;
         caption = square(selected)+(capture ? "  x  " : "  -  ")+square(i);
         state = game.status();
         var promoting = mover.abs()==1 && (i<8 || i>=56);
@@ -859,6 +865,21 @@ class RooklightView extends WatchUi.View {
         sheets[frame] = buf;
     }
 
+    // Decodes one part of the board behind the menu, so the first tap doesn't wait for all of them.
+    function loadBoard(dc as Dc) as Boolean {
+        if (dial==null) {
+            dial = WatchUi.loadResource(Rez.Drawables.Dial) as BitmapResource;
+            dc.drawBitmap(0,0,dial as BitmapResource);
+        } else if (boards[pose]==null) {
+            loadPose(dc,pose);
+        } else if (floorMap==null) {
+            loadFloor();
+        } else {
+            return true;
+        }
+        return false;
+    }
+
     function menuButton(dc as Dc, y as Number, text as String, light as Boolean) as Void {
         dc.setColor(light ? 0xf9cf89 : 0x0c2b2c,Graphics.COLOR_TRANSPARENT);
         var width = page==SETUP ? 280 : 216;
@@ -911,9 +932,18 @@ class RooklightView extends WatchUi.View {
         if (page!=BOARD) {
             var image = page==WELCOME ? Rez.Drawables.Welcome :
                 (undo==null ? Rez.Drawables.Resume : Rez.Drawables.Pause);
-            dc.drawBitmap(0,0,WatchUi.loadResource(image) as BitmapResource);
+            var ready = false;
+            if (cover==null || coverId!=image) {
+                cover = WatchUi.loadResource(image) as BitmapResource;
+                coverId = image;
+            } else {
+                ready = loadBoard(dc);
+            }
+            dc.drawBitmap(0,0,cover as BitmapResource);
+            if (!ready) { WatchUi.requestUpdate(); }
             return;
         }
+        cover = null;
         if (step==FLIGHT && state.equals("Checkmate")) {
             if (finale==null) {
                 sheets = new [19];
@@ -938,8 +968,13 @@ class RooklightView extends WatchUi.View {
         var shot = spotlight;
         if (step<FLIGHT) {
             step = shot==null ? step+1 : shot.advance();
+            if (!landed && (step==FLIGHT || (shot!=null && shot.frame>=shot.impact))) {
+                landed = true;
+                knock(captured,state);
+            }
             if (step==FLIGHT) { spotlight = null; shot = null; }
             pose = departure+(target-departure)*(EASE[step]+6)/100;
+            if (canPlay()) { getMovables(); }
         } else { pose = target; }
         if (loaded!=pose) {
             loadPose(dc,pose);
