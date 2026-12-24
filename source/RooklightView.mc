@@ -1098,7 +1098,8 @@ class RooklightView extends WatchUi.View {
             text.setColor(Graphics.COLOR_TRANSPARENT,Graphics.COLOR_TRANSPARENT);
             text.clear();
             text.setColor(0xffe7b5,Graphics.COLOR_TRANSPARENT);
-            text.drawText(128,0,Graphics.FONT_SMALL,title,Graphics.TEXT_JUSTIFY_CENTER);
+            var wide = text.getTextWidthInPixels(title,Graphics.FONT_SMALL)>236;
+            text.drawText(128,wide ? 8 : 0,wide ? Graphics.FONT_TINY : Graphics.FONT_SMALL,title,Graphics.TEXT_JUSTIFY_CENTER);
             text.setColor(0xe0b976,Graphics.COLOR_TRANSPARENT);
             text.drawText(128,55,Graphics.FONT_XTINY,label,Graphics.TEXT_JUSTIFY_CENTER);
             lastTitle = title;
