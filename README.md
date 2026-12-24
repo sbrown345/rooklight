@@ -64,6 +64,8 @@ bun solo.ts
 bun ant.ts
 ```
 
+`mj web . out/rooklight.html --build --debug` makes a page with DevTools tabs of the game's own. **Opponent** shows every move the watch weighs and why it picked one, **Threats** shows which pieces are in danger and where a selected piece is safe, and **Picture** pulls the flat pictures that make the board apart.
+
 If mj is not linked, set MJ to the absolute path of MonkeyJump’s src/cli.ts and use `bun "$MJ"` for each mj command. The Bun scripts read MJ.
 
 `bun ant.ts` runs two release builds in Monkeyjump. It tests table selection, turns, disconnects, a saved local game and Scholar’s mate on both watches. With FFmpeg on PATH, `bun ant.ts --record` also saves both screens to `out/visuals/ant.mp4`. The radio in these tests is simulated.
